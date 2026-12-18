@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
 import { money, view, type Summary } from '../services/summary';
+import { PaceBar, PaceGaugeEmblem3D, paceTone } from './BurnRatePace3D';
 import { CashbackLinkEmblem3D } from './CashbackVault3D';
 import { ImpulseVaultEmblem3D } from './ImpulseVault3D';
 import { SplitCoin3D } from './IouVaultHero';
@@ -212,6 +213,36 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
               </Label>
               {s.streak > 0 && <Label small>{s.streak}-day streak</Label>}
             </Row>
+            {s.limit > 0 && s.burnRate.overall && (() => {
+              const focusPace = s.burnRate.worstCategory ?? s.burnRate.overall;
+              return (
+                <View style={{ gap: 8 }}>
+                  <Row>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                      <PaceGaugeEmblem3D
+                        size={40}
+                        status={focusPace.status}
+                        usedPct={focusPace.usedPct}
+                        elapsedPct={s.burnRate.clock.elapsedPct}
+                        animate
+                      />
+                      <Label
+                        small
+                        tone={s.burnRate.worstCategory ? paceTone(focusPace.status) : 'secondary'}
+                      >
+                        {focusPace.headline}
+                      </Label>
+                    </View>
+                    <AppButton
+                      label="Pace"
+                      hintLabel="Open burn-rate pace breakdown"
+                      onPress={() => router.push('/burn-rate')}
+                    />
+                  </Row>
+                  <PaceBar item={focusPace} clock={s.burnRate.clock} />
+                </View>
+              );
+            })()}
             {!s.limit && (
               <AppButton label="Set budget" onPress={() => router.navigate('/budgets')} />
             )}

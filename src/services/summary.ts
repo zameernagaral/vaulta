@@ -1,5 +1,6 @@
 import { localDate, type Entry } from './model';
 import type { Cache } from './cache';
+import { summarizeBurnRate } from './burnRate';
 import { summarizeCashback } from './cashback';
 import { summarizeImpulses } from './impulses';
 import { summarizeIous } from './ious';
@@ -90,6 +91,21 @@ export function view(cache: Cache) {
   const ious = summarizeIous(cache);
   const impulses = summarizeImpulses(cache);
   const spendable = summarizeSpendable(accounts);
+  const burnRate = summarizeBurnRate({
+    period,
+    daysInMonth: days,
+    today,
+    totalLimitPaise: limit,
+    totalSpentPaise: expense,
+    categories: categories
+      .filter((c) => c.data.kind === 'expense' && (limits.get(c.id) ?? 0) > 0)
+      .map((c) => ({
+        id: c.id,
+        name: c.data.name,
+        limitPaise: limits.get(c.id) ?? 0,
+        spentPaise: spent.get(c.id) ?? 0,
+      })),
+  });
   return {
     accounts,
     active: accounts.filter((a) => !a.data.isArchived),
@@ -112,6 +128,7 @@ export function view(cache: Cache) {
     impulses,
     spendable,
     cashback,
+    burnRate,
   };
 }
 export type Summary = ReturnType<typeof view>;
