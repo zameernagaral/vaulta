@@ -93,6 +93,10 @@ export function LedgerScreen({
                     label="Impulse vault"
                     onPress={() => router.push('/impulse-vault')}
                   />
+                  <AppButton
+                    label="Burn rate"
+                    onPress={() => router.push('/burn-rate')}
+                  />
                 </Row>
               )}
               <LedgerRows name={name} />
