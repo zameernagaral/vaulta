@@ -1,13 +1,18 @@
 {
   "extends": "expo/tsconfig.base",
-  "compilerOptions": { "types": ["jest", "node"], "strict": true, "noEmit": true },
+  "compilerOptions": {
+    "types": [
+      "jest",
+      "node"
+    ],
+    "strict": true,
+    "noEmit": true
+  },
   "include": [
     "app/**/*.tsx",
     "src/**/*.ts",
     "src/**/*.tsx",
     "tests/**/*.ts",
-    "tests/**/*.tsx",
-    ".expo/types/**/*.ts",
-    "expo-env.d.ts"
+    "tests/**/*.tsx"
   ]
 }

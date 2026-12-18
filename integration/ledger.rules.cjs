@@ -1,0 +1,63 @@
+const {initializeTestEnvironment,assertFails}=require('@firebase/rules-unit-testing');
+const {doc,getDoc,setDoc,deleteDoc,collection,getDocs,writeBatch}=require('firebase/firestore');
+const {seed,commit,page,readMonth,wipeCloud}=require('../src/services/remote');
+let env,alice,bob,guest;
+const uid='alice';
+const period='2026-12';
+const change={kind:'transactions',id:'tx',previous:null,revision:'one',date:'2026-12-18',
+ data:{type:'expense',accountId:'account_0',amountPaise:18000,categoryId:'category_1',
+ toAccountId:null,monthKey:period,note:'',occurredAt:'2026-12-18T10:00:00.000Z',deletedAt:null,recurringId:null}};
+beforeAll(async()=>{
+  if(!process.env.FIRESTORE_EMULATOR_HOST) throw Error('Emulator required');
+  env=await initializeTestEnvironment({projectId:'demo-vaulta'});
+  alice=env.authenticatedContext(uid,{auth_time:Math.floor(Date.now()/1000)}).firestore();
+  bob=env.authenticatedContext('bob').firestore();
+  guest=env.unauthenticatedContext().firestore();
+});
+beforeEach(async()=>{ await env.clearFirestore();await seed(alice,uid); });
+afterAll(async()=>env?.cleanup());
+test('cross-user and anonymous access, arbitrary paths and unbounded scans are denied',async()=>{
+ for(const db of [bob,guest]){
+  const path=doc(db,'users/alice/accounts/account_0');
+  await assertFails(getDoc(path));
+  await assertFails(setDoc(path,(await getDoc(doc(alice,path.path))).data()));
+  await assertFails(deleteDoc(path));
+  await assertFails(page(db,uid,'transactions',period));
+ }
+ await assertFails(setDoc(doc(alice,'users/alice/other/test'),{}));
+ await assertFails(getDocs(collection(alice,'users/alice/accounts')));
+ await assertFails(setDoc(doc(alice,'users/alice/transactions/test'),{...change.data,amountPaise:-1,revision:'x',updatedAt:1}));
+});
+test('seed, repeat commit, edit, transfer, soft delete and stale version',async()=>{
+ await commit(alice,uid,change);
+ await commit(alice,uid,change);
+ await seed(alice,uid);
+ const rows=await readMonth(alice,uid,period);
+ expect(rows.filter(r=>r.kind==='accounts')).toHaveLength(7);
+ expect(rows.filter(r=>r.kind==='categories')).toHaveLength(17);
+ const balance=async n=>(await getDoc(doc(alice,'users/alice/accounts/account_'+n))).data().balance;
+ expect(await balance(0)).toBe(-18000);
+ const edit={...change,previous:'one',revision:'two',data:{...change.data,type:'transfer',toAccountId:'account_1',categoryId:null,amountPaise:500}};
+ await commit(alice,uid,edit);
+ expect(await balance(0)).toBe(-500);
+ expect(await balance(1)).toBe(500);
+ await expect(commit(alice,uid,change)).rejects.toThrow('Revision conflict');
+ await commit(alice,uid,{...edit,previous:'two',revision:'three',data:{...edit.data,deletedAt:1}});
+ expect(await balance(0)).toBe(0);
+ expect(await balance(1)).toBe(0);
+});
+test('stable pagination across ties and multi-batch wipe isolates owner',async()=>{
+ await seed(bob,'bob');
+ const batch=writeBatch(alice);
+ for(let i=0;i<103;i++) batch.set(doc(alice,'users/alice/transactions/t'+i),{...change.data,revision:'v',updatedAt:1});
+ await batch.commit();
+ const first=await page(alice,uid,'transactions',period);
+ const second=await page(alice,uid,'transactions',period,first.at(-1));
+ expect(new Set([...first,...second].map(d=>d.id)).size).toBe(100);
+ await setDoc(doc(alice,'users/alice'),{deleting:true});
+ await assertFails(setDoc(doc(alice,'users/alice/transactions/new'),{...change.data,revision:'v',updatedAt:1}));
+ await wipeCloud(alice,uid);
+ expect(await page(alice,uid,'transactions',period)).toHaveLength(0);
+ expect((await getDoc(doc(alice,'users/alice/profile/settings'))).exists()).toBe(false);
+ expect((await getDoc(doc(bob,'users/bob/profile/settings'))).exists()).toBe(true);
+});

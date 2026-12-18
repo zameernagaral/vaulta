@@ -1,0 +1,9 @@
+{
+  "indexes": [
+    {"collectionGroup":"transactions","queryScope":"COLLECTION","fields":[
+      {"fieldPath":"monthKey","order":"ASCENDING"},{"fieldPath":"occurredAt","order":"DESCENDING"}]},
+    {"collectionGroup":"transactions","queryScope":"COLLECTION","fields":[
+      {"fieldPath":"accountId","order":"ASCENDING"},{"fieldPath":"occurredAt","order":"DESCENDING"}]}
+  ],
+  "fieldOverrides": []
+}

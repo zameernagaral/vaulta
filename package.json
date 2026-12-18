@@ -6,21 +6,26 @@
   "scripts": {
     "start": "expo start",
     "test": "jest --runInBand",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:rules": "firebase emulators:exec --project demo-vaulta --only firestore \"jest --config integration/jest.config.cjs --runInBand\""
   },
   "jest": {
     "preset": "jest-expo"
   },
   "dependencies": {
+    "@react-native-community/netinfo": "12.0.1",
     "expo": "~58.1.4",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.1.1",
+    "expo-secure-store": "~58.0.4",
+    "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "firebase": "^12.19.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -29,9 +34,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@testing-library/react-native": "^14.1.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
+    "firebase-tools": "^16.0.1",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.17",
     "typescript": "~6.0.3"

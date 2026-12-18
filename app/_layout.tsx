@@ -9,14 +9,19 @@ import { useColors } from '../src/theme/tokens';
 export default function Root() {
   const c = useColors();
   const [access, setAccess] = useState<Access>('signedOut');
-  if (!config.success) {
-    const names = config.error.issues.map((issue) => issue.path.join('.'));
+  if (!config.success && (!__DEV__ || access === 'signedOut')) {
+    const names = new Set(config.error.issues.map((issue) => issue.path.join('.')));
     return (
       <ScreenShell>
         <ScrollView>
           <EmptyState
             title="Firebase configuration required"
-            message={['Check .env.local and restart Expo.', ...names].join('\n')}
+            message={[
+              'Fill in these fields in .env or .env.local and restart Expo.',
+              ...names,
+              ...(__DEV__ ? ['Preview only. Sign-in and saving are unavailable.'] : []),
+            ].join('\n')}
+            action={__DEV__ ? { label: 'Preview shell', onPress: () => setAccess('active') } : undefined}
           />
         </ScrollView>
       </ScreenShell>
