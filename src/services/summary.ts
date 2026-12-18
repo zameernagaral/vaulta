@@ -1,5 +1,6 @@
 import { localDate, type Entry } from './model';
 import type { Cache } from './cache';
+import { summarizeCashback } from './cashback';
 import { summarizeIous } from './ious';
 import { summarizeSpendable } from './spendable';
 import { budgetHealth } from './spending';
@@ -57,22 +58,24 @@ export function view(cache: Cache) {
     .sort((a, b) => b.data.occurredAt.localeCompare(a.data.occurredAt));
   const limits = new Map<string, number>(),
     spent = new Map<string, number>();
-  let income = 0,
-    expense = 0,
-    limit = 0;
+  let limit = 0;
   for (const { data: b } of cache.list('budgets')) {
     const id = resolve(b.categoryId);
     limits.set(id, (limits.get(id) ?? 0) + b.limitPaise);
     limit += b.limitPaise;
   }
   for (const { data: t } of records) {
-    if (t.type === 'income') income += t.amountPaise;
     if (t.type === 'expense') {
-      expense += t.amountPaise;
       const id = resolve(t.categoryId!);
       spent.set(id, (spent.get(id) ?? 0) + t.amountPaise);
     }
   }
+  const cashback = summarizeCashback(records, account, resolve, category);
+  for (const [id, savedPaise] of cashback.byCategory) {
+    spent.set(id, Math.max(0, (spent.get(id) ?? 0) - savedPaise));
+  }
+  const income = cashback.netIncomePaise;
+  const expense = cashback.netExpensePaise;
   const safe = budgetHealth(
     limit,
     expense,
@@ -105,6 +108,7 @@ export function view(cache: Cache) {
     streak,
     ious,
     spendable,
+    cashback,
   };
 }
 export type Summary = ReturnType<typeof view>;

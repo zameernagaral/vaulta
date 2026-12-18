@@ -15,12 +15,13 @@ const entry = z
     occurredAt: z.iso.datetime(),
     monthKey: month,
     recurringId: key.nullable(),
+    linkedExpenseId: key.nullable().optional(),
     deletedAt: z.int().positive().nullable(),
   })
   .refine((t) =>
-    t.type === 'transfer'
+    (t.type === 'transfer'
       ? !!t.toAccountId && t.toAccountId !== t.accountId && !t.categoryId
-      : !!t.categoryId && !t.toAccountId,
+      : !!t.categoryId && !t.toAccountId) && (!t.linkedExpenseId || t.type === 'income'),
   );
 
 export const models = {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { useLedger } from '../services/navigation';
-import { shift, view, type Summary } from '../services/summary';
+import { shift, view, money, type Summary } from '../services/summary';
 import { useColors } from '../theme/tokens';
 import { AppCard, AppButton, EmptyState } from './kit';
 import { Amount, Label, Choices, editor, Progress, Row, Problem } from './ui';
@@ -59,7 +59,8 @@ function Budgets({ s }: { s: Summary }) {
         .filter((c) => c.data.kind === 'expense')
         .map(({ id, data }) => {
           const cap = s.limits.get(id),
-            used = s.spent.get(id) ?? 0;
+            used = s.spent.get(id) ?? 0,
+            saved = s.cashback.byCategory.get(id) ?? 0;
           return (
             <AppCard key={id}>
               <Row>
@@ -73,6 +74,7 @@ function Budgets({ s }: { s: Summary }) {
                 <Amount value={used} />
                 {!!cap && <Amount value={cap} />}
               </Row>
+              {saved > 0 && <Label small>{`Net after ${money(saved)} cashback`}</Label>}
               {!!cap && <Progress value={used} cap={cap} />}
             </AppCard>
           );
