@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  getAuth,
   getReactNativePersistence,
   initializeAuth,
   onAuthStateChanged,
@@ -34,7 +35,16 @@ function initialize() {
     messagingSenderId: env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
     storageBucket: env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
   });
-  const auth = initializeAuth(app, { persistence: getReactNativePersistence(storage) });
+  const auth = (() => {
+    try {
+      return initializeAuth(app, { persistence: getReactNativePersistence(storage) });
+    } catch (error) {
+      // Fast Refresh can reload this module while Firebase keeps its SecureStore session.
+      if (error instanceof Error && 'code' in error && error.code === 'auth/already-initialized')
+        return getAuth(app);
+      throw error;
+    }
+  })();
   const db = getFirestore(app);
   return {
     db,

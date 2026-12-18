@@ -13,15 +13,27 @@ import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { palettes, radius, space, type, useColors } from '../theme/tokens';
 
-export function ScreenShell({ children, tab = false }: PropsWithChildren<{ tab?: boolean }>) {
+export function ScreenShell({
+  children,
+  tab = false,
+  sheet = false,
+}: PropsWithChildren<{ tab?: boolean; sheet?: boolean }>) {
   const c = useColors();
   return (
     <SafeAreaView
+      accessibilityViewIsModal={sheet}
       edges={tab ? ['top', 'left', 'right'] : undefined}
-      style={{ flex: 1, backgroundColor: c.canvas, paddingHorizontal: space.gutter }}
+      style={{
+        flex: 1,
+        backgroundColor: sheet ? '#00000066' : c.canvas,
+        paddingHorizontal: sheet ? 0 : space.gutter,
+      }}
     >
       <StatusBar style={c === palettes.dark ? 'light' : 'dark'} />
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={{ flex: 1, justifyContent: sheet ? 'flex-end' : 'flex-start' }}
+      >
         {children}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -30,26 +42,29 @@ export function ScreenShell({ children, tab = false }: PropsWithChildren<{ tab?:
 
 type Action = {
   label: string;
+  hintLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   icon?: ReactNode;
   fab?: boolean;
+  silent?: boolean;
 };
-export function AppButton({ label, onPress, disabled, icon, fab }: Action) {
+export function AppButton({ label, onPress, disabled, icon, fab, silent, hintLabel }: Action) {
   const c = useColors();
   const size = fab ? 56 : 48;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={hintLabel ?? label}
       disabled={disabled}
       accessibilityState={{ disabled: !!disabled }}
       onPress={() => {
-        void Haptics.selectionAsync().catch(() => {});
+        if (!silent) void Haptics.selectionAsync().catch(() => {});
         onPress();
       }}
       style={({ pressed }) => ({
         minHeight: size,
+        maxWidth: '100%',
         minWidth: size,
         paddingHorizontal: icon ? 0 : 16,
         paddingVertical: 8,
@@ -63,7 +78,12 @@ export function AppButton({ label, onPress, disabled, icon, fab }: Action) {
       })}
     >
       {icon ?? (
-        <Text style={[type.body, { color: disabled ? c.secondary : c.ink, fontWeight: '600' }]}>
+        <Text
+          style={[
+            type.body,
+            { textAlign: 'center', color: disabled ? c.secondary : c.ink, fontWeight: '600' },
+          ]}
+        >
           {label}
         </Text>
       )}

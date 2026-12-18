@@ -3,14 +3,25 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
 let mockAccess = 'signedOut';
+const mockSave = jest.fn();
+const mockData = require('../src/services/model').seeds(1);
+
 jest.mock('../src/services/session', () => ({
   useFirebaseSession: () => ({
     access: mockAccess,
+    unlock: jest.fn(async () => {}),
     ledger:
       mockAccess === 'active'
         ? {
             online: true,
-            cache: { ready: true, list: () => [] },
+            save: mockSave,
+            cache: {
+              uid: 'alice',
+              period: '2026-12',
+              pendingIds: () => new Set(),
+              ready: true,
+              list: (kind: string) => mockData.filter((r: { kind: string }) => r.kind === kind),
+            },
             status: 'Changes pending',
             sync: jest.fn(),
           }
@@ -54,4 +65,16 @@ test('quick entry expands and accepts an expense', async () => {
   expect(screen.getByText('Collapse')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('Expense'), '180 snacks upi lite');
   expect(screen.getByDisplayValue('180 snacks upi lite')).toBeTruthy();
+  expect(await screen.findByText(/Snacks & Tea · UPI Lite/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('✓ Save'));
+  expect(mockSave).toHaveBeenCalledWith(
+    'transactions',
+    expect.objectContaining({
+      type: 'expense',
+      amountPaise: 18000,
+      accountId: 'account_2',
+      categoryId: 'category_1',
+    }),
+    undefined,
+  );
 });

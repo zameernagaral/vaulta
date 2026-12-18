@@ -1,3 +1,8 @@
+import * as Notifications from 'expo-notifications';
+import { useEffect } from 'react';
+import { router } from 'expo-router';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Skeleton } from '../src/components/ui';
 import { Stack } from 'expo-router';
 import { useFirebaseSession } from '../src/services/session';
 
@@ -15,7 +20,9 @@ export default function Root() {
   }
   return (
     <ErrorBoundary>
-      <SessionRoutes />
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SessionRoutes />
+      </GestureHandlerRootView>
     </ErrorBoundary>
   );
 }
@@ -23,7 +30,24 @@ export default function Root() {
 function SessionRoutes() {
   const c = useColors();
   const session = useFirebaseSession();
-  if (!session) return <ScreenShell />;
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    const data = response?.notification?.request?.content?.data;
+    if (
+      session?.access === 'active' &&
+      data?.screen === 'bills' &&
+      data.uid === session.ledger?.cache.uid
+    ) {
+      Notifications.clearLastNotificationResponse();
+      router.push('/recurring-goals');
+    }
+  }, [response, session?.access, session?.ledger]);
+  if (!session)
+    return (
+      <ScreenShell>
+        <Skeleton />
+      </ScreenShell>
+    );
   const { access } = session;
   const destination = access === 'signedOut' ? '(auth)' : access === 'locked' ? 'lock' : '(tabs)';
   return (
@@ -38,7 +62,7 @@ function SessionRoutes() {
         </Stack.Protected>
         <Stack.Protected redirectTo={destination} guard={access === 'active'}>
           <Stack.Screen name="(tabs)" />
-          {['quick-add', 'search', 'recurring-goals', 'settings'].map((name) => (
+          {['quick-add', 'editor', 'search', 'recurring-goals', 'settings'].map((name) => (
             <Stack.Screen
               key={name}
               name={name}

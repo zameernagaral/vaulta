@@ -6,7 +6,7 @@
 |---|---|
 | **Framework** | Expo SDK (Managed) + Expo Router + TypeScript (strict) |
 | **Styling & Motion** | `StyleSheet` / NativeWind + `react-native-reanimated` + `react-native-gesture-handler` |
-| **Charts & 3D** | `react-native-gifted-charts` (SVG) + Reanimated 3D `perspective`/`rotateX`/`rotateY` + `expo-sensors` gyroscope + lightweight Lottie coin-drop micro-animation |
+| **Charts & 3D** | `react-native-svg` and native bars, Reanimated `perspective`/`rotateX`/`rotateY`, `expo-sensors` gyroscope and Reanimated coin landing |
 | **Auth & Database** | Firebase Spark Plan (`₹0`) — Firebase Auth (Email/Password) + Cloud Firestore with a per-user SQLite cache and pending write queue |
 | **Native APIs** | `expo-secure-store`, `expo-haptics`, `expo-sensors`, `expo-notifications`, `expo-local-authentication`, `expo-sharing`, `expo-file-system` |
 | **Validation & Monitoring** | `zod` (strict `EXPO_PUBLIC_*` env & form validation), optional `@sentry/react-native` gated by `EXPO_PUBLIC_SENTRY_DSN` |
@@ -48,7 +48,7 @@ flowchart LR
 |---|---|---|
 | `profile/settings` | `currency` (`INR`), `theme`, `biometricLock`, `dailyReminderTime`, `streakCount`, `lastLogDate`, `seededAt` | Single doc; triggers first-login seeding if absent |
 | `accounts/{id}` | `name`, `type`, `openingBalance`, `balance`, `accentTheme`, `sortOrder`, `isArchived`, `deletedAt`, `updatedAt` | Soft delete/archive preserves ledger integrity |
-| `categories/{id}` | `name`, `kind` (`expense`\|`income`), `icon`, `color`, `usageCount`, `isSystem`, `deletedAt` | Sorted by `usageCount desc` for Hick's Law top-6 |
+| `categories/{id}` | `name`, `kind` (`expense`\|`income`), `icon`, `color`, `usageCount`, `isSystem`, `deletedAt` | Optional `redirect` resolves reassigned categories across months. Sorted by effective usage for the top six |
 | `transactions/{id}` | `type` (`expense`\|`income`\|`transfer`), `amountPaise`, `accountId`, `toAccountId?`, `categoryId?`, `note`, `occurredAt`, `monthKey` (`YYYY-MM`), `recurringId?`, `deletedAt` | Composite index: `(monthKey, occurredAt desc)` & `(accountId, occurredAt desc)`. Money stored in integer paise (`₹1 = 100`) to avoid float drift |
 | `budgets/{monthKey_categoryId}` | `monthKey`, `categoryId`, `limitPaise`, `updatedAt` | Unique composite doc ID; supports 1-tap copy from previous month |
 | `recurring/{id}` | `title`, `type`, `amountPaise`, `accountId`, `categoryId`, `dayOfMonth`, `lastPaidMonth`, `isActive` | Drives local reminder scheduling & 1-tap Mark Paid |
@@ -75,3 +75,11 @@ flowchart LR
 - Auth uses SecureStore persistence. SQLite holds ledger data and pending changes scoped by UID. Signing out preserves pending changes. Only the authenticated UID can read its ledger through the app.
 - Cache version 1 stores a month of records per loaded month plus shared catalogs. The client reads pages of 50 with document ID as the tie-breaker. Synchronization runs on sign-in, reconnect, foreground, save or Retry. A revision conflict retains local edits and stops the queue for reconciliation.
 - Settings → Delete account requires a connection, current password and confirmation. The client locks Firestore writes, deletes the six collections in batches of 100, removes profile/settings and the lock, clears this device’s cache, then deletes the Firebase Auth user. These services cannot commit atomically. Retry interrupted deletion in Settings. Other offline devices cannot be remotely cleared by this client.
+
+
+## Mobile behavior
+
+- The five tabs share a selected month. Analysis excludes transfers from spending and income. Account Analysis shows net movement including both sides of transfers. Spending Leaks ranks the three largest expense categories.
+- Device lock is a local SecureStore preference. Android handles verification and device credential fallback. Local bill reminders are opt-in per device. Sign-out clears scheduled reminders.
+- A recurring payment updates the bill and its deterministic monthly transaction together. Category deletion keeps a redirect so cached history and limits can be grouped under the replacement. JSON preserves the original IDs and redirects.
+- Export requires a connection and a drained write queue. CSV contains non-deleted transactions in paise. JSON includes all months and the seven ledger collections. Neither includes Firebase session credentials.

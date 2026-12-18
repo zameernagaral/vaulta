@@ -1,7 +1,7 @@
 import { collection, doc, type Firestore } from 'firebase/firestore';
 import { Cache } from './cache';
-import { commit, readMonth, seed } from './remote';
-import {month, type Data, type Kind } from './model';
+import { collect, commit, readMonth, seed } from './remote';
+import { month, type Data, type Kind } from './model';
 
 export class Ledger {
   online = false;
@@ -31,8 +31,34 @@ export class Ledger {
     void this.sync();
     return id;
   }
-  selectMonth(period:string){
-    this.cache.period=month.parse(period);
+  async previousBudgets(period: string) {
+    const local = this.cache.budgetsFor(period);
+    if (local) return local.map((r) => r.data);
+    if (!this.online || this.blocked) throw Error('Reconnect');
+    const rows = await collect(this.db, this.cache.uid, 'budgets', period);
+    return rows.map((r) => r.data);
+  }
+  async backup(csv: boolean) {
+    const ready = () => this.online && !this.blocked && !this.cache.next() && this.cache.ready;
+    if (!ready()) throw Error('Sync first');
+    const uid = this.cache.uid;
+    const transactions = await collect(this.db, uid, 'transactions');
+    const result = csv
+      ? { transactions }
+      : {
+          transactions,
+          profile: this.cache.list('profile')[0].data,
+          accounts: await collect(this.db, uid, 'accounts'),
+          categories: await collect(this.db, uid, 'categories'),
+          budgets: await collect(this.db, uid, 'budgets'),
+          goals: await collect(this.db, uid, 'goals'),
+          recurring: await collect(this.db, uid, 'recurring'),
+        };
+    if (!ready()) throw Error('Sync first');
+    return result;
+  }
+  selectMonth(period: string) {
+    this.cache.period = month.parse(period);
     this.set('Syncing…');
     void this.sync();
   }
@@ -62,10 +88,10 @@ export class Ledger {
           this.cache.acknowledge(pending.seq);
           continue;
         }
-        const period=this.cache.period;
+        const period = this.cache.period;
         const rows = await readMonth(this.db, uid, period);
         if (this.blocked || !this.online) return;
-        if (this.cache.next() || period!==this.cache.period) continue;
+        if (this.cache.next() || period !== this.cache.period) continue;
         this.cache.refresh(rows);
         this.set('');
         return;
@@ -75,7 +101,9 @@ export class Ledger {
       const message = error instanceof Error ? error.message : '';
       const code = error instanceof Error && 'code' in error ? error.code : undefined;
       if (code === 'failed-precondition' && /index/i.test(message)) {
-        this.set('Firestore index unavailable. If setup just finished, wait a minute and tap Retry.');
+        this.set(
+          'Firestore index unavailable. If setup just finished, wait a minute and tap Retry.',
+        );
         return;
       }
       if (code === 'permission-denied') {

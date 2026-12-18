@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { Keyboard, ScrollView, Text } from 'react-native';
 import { firebase } from '../services/firebase';
 import { AppButton, AppInput, ScreenShell } from './kit';
 import { type, useColors } from '../theme/tokens';
@@ -14,6 +14,11 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
   const [message, setMessage] = useState('');
   async function submit() {
     if (busy) return;
+    Keyboard.dismiss();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()))
+      return setMessage('Enter a valid email address.');
+    if (mode === 'signUp' && password.length < 6)
+      return setMessage('Use at least six characters for your password.');
     setBusy(true);
     setMessage('');
     try {
@@ -36,6 +41,11 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 16 }}
       >
         <Text style={[type.title, { color: c.champagne }]}>Vaulta</Text>
+        {mode !== 'signIn' && (
+          <Text accessibilityRole="header" style={[type.section, { color: c.ink }]}>
+            {actions[mode]}
+          </Text>
+        )}
         <Text style={[type.body, { color: c.secondary }]}>
           Your private ledger, synced offline and on.
         </Text>

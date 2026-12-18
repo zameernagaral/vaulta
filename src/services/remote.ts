@@ -154,6 +154,12 @@ export async function commit(db: Firestore, uid: string, change: Change) {
           }),
         );
       }
+      if (!before && next.recurringId) {
+        const bill = doc(root, 'recurring', next.recurringId);
+        const existing = (await tx.get(bill)).data();
+        if (!existing || existing.lastPaidMonth === next.monthKey) throw Error('Already paid');
+        writes.push(() => tx.update(bill, { lastPaidMonth: next.monthKey, ...stamp }));
+      }
       if (!before) {
         const profile = doc(root, 'profile', 'settings');
         const p = (await tx.get(profile)).data();
@@ -192,4 +198,31 @@ export async function wipeCloud(db: Firestore, uid: string) {
   final.delete(doc(root, 'profile', 'settings'));
   final.delete(root);
   await final.commit();
+}
+
+// Only explicit exports traverse all months. Each read stays within the rules' page limit.
+export async function collect<K extends Exclude<Kind, 'profile'>>(
+  db: Firestore,
+  uid: string,
+  kind: K,
+  period?: string,
+) {
+  const result: { id: string; data: import('./model').Data<K> }[] = [];
+  let cursor: QueryDocumentSnapshot | undefined;
+  do {
+    const q = query(
+      collection(owner(db, uid), kind),
+      ...(period ? [where('monthKey', '==', month.parse(period))] : []),
+      orderBy(documentId()),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(pageSize),
+    );
+    const docs = await getDocsFromServer(q);
+    for (const snap of docs.docs) {
+      const { revision, updatedAt, ...data } = snap.data();
+      result.push({ id: snap.id, data: validate(kind, snap.id, data) });
+    }
+    cursor = docs.size === pageSize ? docs.docs[docs.size - 1] : undefined;
+  } while (cursor);
+  return result;
 }

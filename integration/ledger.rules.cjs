@@ -166,3 +166,28 @@ test('wrong password preserves records, confirmed wipe removes auth and ledger',
     await deleteApp(app);
   }
 });
+
+test('paying and replaying one bill updates the ledger and bill atomically', async () => {
+  const { collect } = require('../src/services/remote');
+  const data = {
+    title: 'Rent',
+    type: 'expense',
+    accountId: 'account_0',
+    categoryId: 'category_1',
+    amountPaise: 18000,
+    dayOfMonth: 18,
+    lastPaidMonth: null,
+    isActive: true,
+  };
+  await commit(alice, uid, { ...change, kind: 'recurring', id: 'rent', revision: 'setup', data });
+  const payment = {
+    ...change,
+    id: 'bill_rent_' + period,
+    data: { ...change.data, recurringId: 'rent' },
+  };
+  await commit(alice, uid, payment);
+  await commit(alice, uid, payment);
+  expect((await collect(alice, uid, 'recurring'))[0].data.lastPaidMonth).toBe(period);
+  expect(await collect(alice, uid, 'transactions')).toHaveLength(1);
+  expect((await getDoc(doc(alice, 'users/alice/accounts/account_0'))).data().balance).toBe(-18000);
+});

@@ -10,7 +10,11 @@
     "test:rules": "firebase emulators:exec --project demo-vaulta --only firestore,auth \"jest --config integration/jest.config.cjs --runInBand\""
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "resolver": "react-native-reanimated/jest/resolver",
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.ts"
+    ]
   },
   "dependencies": {
     "@react-native-community/netinfo": "12.0.1",

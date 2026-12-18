@@ -106,11 +106,25 @@ export class Cache {
     this.db.withTransactionSync(() => {
       if (kind === 'transactions') {
         const next = models.transactions.parse(parsed);
+        if (!old && next.recurringId) {
+          const bill = this.get('recurring', next.recurringId)?.data;
+          if (!bill || bill.lastPaidMonth === this.period) throw Error('Already paid');
+          this.put('recurring', next.recurringId, revision, {
+            ...bill,
+            lastPaidMonth: this.period,
+          });
+        }
         if (!old) {
-          const profile=this.get('profile','settings')?.data;
-          if(profile && (!profile.lastLogDate || profile.lastLogDate<change.date)){
-            const consecutive=profile.lastLogDate && Date.parse(change.date)-Date.parse(profile.lastLogDate)===86400000;
-            this.put('profile','settings',revision,{...profile,lastLogDate:change.date,streakCount:consecutive?profile.streakCount+1:1});
+          const profile = this.get('profile', 'settings')?.data;
+          if (profile && (!profile.lastLogDate || profile.lastLogDate < change.date)) {
+            const consecutive =
+              profile.lastLogDate &&
+              Date.parse(change.date) - Date.parse(profile.lastLogDate) === 86400000;
+            this.put('profile', 'settings', revision, {
+              ...profile,
+              lastLogDate: change.date,
+              streakCount: consecutive ? profile.streakCount + 1 : 1,
+            });
           }
         }
         const { balances, usage } = deltas(old ? models.transactions.parse(old.data) : null, next);
@@ -135,12 +149,17 @@ export class Cache {
     });
   }
   pendingIds() {
-    return new Set(this.db.getAllSync<Row>('SELECT payload FROM pending WHERE uid=?',this.uid)
-      .map(row=>JSON.parse(row.payload) as Change).filter(r=>r.kind==='transactions').map(r=>r.id));
+    return new Set(
+      this.db
+        .getAllSync<Row>('SELECT payload FROM pending WHERE uid=?', this.uid)
+        .map((row) => JSON.parse(row.payload) as Change)
+        .filter((r) => r.kind === 'transactions')
+        .map((r) => r.id),
+    );
   }
-  budgetsFor(period:string) {
-    const other=new Cache(this.db,this.uid,period);
-    return other.ready?other.list('budgets'):null;
+  budgetsFor(period: string) {
+    const other = new Cache(this.db, this.uid, period);
+    return other.ready ? other.list('budgets') : null;
   }
   next() {
     const row = this.db.getFirstSync<Row & { seq: number }>(

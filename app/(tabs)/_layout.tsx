@@ -84,7 +84,11 @@ export const unstable_settings = { anchor: 'records' };
 
 export default function LedgerTabs() {
   return (
-    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+    <Tabs
+      backBehavior="initialRoute"
+      tabBar={(props) => <TabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+    >
       {tabs.map(([name]) => (
         <Tabs.Screen key={name} name={name} />
       ))}

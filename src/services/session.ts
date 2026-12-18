@@ -1,3 +1,6 @@
+import * as LocalAuth from 'expo-local-authentication';
+import * as SecureStore from 'expo-secure-store';
+import { clearReminders } from './reminders';
 import NetInfo from '@react-native-community/netinfo';
 import { openDatabaseSync } from 'expo-sqlite';
 import { useEffect, useReducer, useState } from 'react';
@@ -11,6 +14,8 @@ import type { ContextType } from 'react';
 
 export function useFirebaseSession(): ContextType<typeof AccessContext> {
   const [ledger, setLedger] = useState<Ledger | null | undefined>();
+  const [locked, setLocked] = useState(false);
+  const [enabled, setEnabled] = useState(false);
   const [, refresh] = useReducer((n) => n + 1, 0);
   useEffect(() => {
     const client = firebase();
@@ -31,10 +36,19 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
       current = user
         ? new Ledger(client.db, new Cache(db, user.uid, localDate().slice(0, 7)), refresh)
         : null;
+      const protect = user ? SecureStore.getItem('vaulta.lock.' + user.uid) === 'yes' : false;
+      setEnabled(protect);
+      setLocked(protect);
       setLedger(current);
       connect();
     });
     const listener = AppState.addEventListener('change', (s) => {
+      if (
+        s === 'background' &&
+        current &&
+        SecureStore.getItem('vaulta.lock.' + current.cache.uid) === 'yes'
+      )
+        setLocked(true);
       if (s === 'active') connect();
     });
     return () => {
@@ -46,12 +60,31 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
     };
   }, []);
   if (ledger === undefined) return null;
-  const access = ledger ? 'active' : 'signedOut';
+  const access = ledger ? (locked ? 'locked' : 'active') : 'signedOut';
+  async function verify() {
+    const result = await LocalAuth.authenticateAsync({
+      promptMessage: 'Open Vaulta',
+      disableDeviceFallback: false,
+    });
+    if (!result.success) throw Error('Authentication cancelled');
+  }
   return {
     access,
+    lockEnabled: enabled,
+    async unlock() {
+      await verify();
+      setLocked(false);
+    },
+    async toggleLock() {
+      if (!ledger) return;
+      await verify();
+      await SecureStore.setItemAsync('vaulta.lock.' + ledger.cache.uid, enabled ? 'no' : 'yes');
+      setEnabled(!enabled);
+    },
     ledger,
     async signOut() {
       if (!ledger || ledger.deleting) throw Error('Session unavailable');
+      await clearReminders(ledger.cache.uid).catch(() => {});
       await firebase().signOut();
     },
     async erase(password: string) {
@@ -59,6 +92,8 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
       ledger.deleting = true;
       try {
         await firebase().erase(ledger.cache.uid, password, () => ledger.cache.clear());
+        await SecureStore.deleteItemAsync('vaulta.lock.' + ledger.cache.uid);
+        await clearReminders(ledger.cache.uid).catch(() => {});
       } catch (e) {
         ledger.deleting = false;
         refresh();

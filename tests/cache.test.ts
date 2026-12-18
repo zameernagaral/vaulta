@@ -100,3 +100,54 @@ test('budget caps, thresholds, and division use whole paise', () => {
   expect(budgetHealth(100, 110, 1)).toEqual({ safeToday: 0, level: 'reached' });
   expect(() => budgetHealth(10, 0, 0)).toThrow();
 });
+
+import { crossesLimit, shift, view, paise } from '../src/services/summary';
+test('transfers preserve totals and pending IDs, thresholds fire only on crossing', () => {
+  const expense = parseExpense('180 snacks upi lite', cache);
+  cache.save(
+    'budgets',
+    period + '_category_1',
+    { monthKey: period, categoryId: 'category_1', limitPaise: 18000 },
+    'limit',
+  );
+  expect(crossesLimit(view(cache), expense)).toBe(true);
+  cache.save('transactions', 'log', expense, 'expense');
+  cache.save(
+    'transactions',
+    'transfer',
+    { ...expense, type: 'transfer', categoryId: null, toAccountId: 'account_0' },
+    'move',
+  );
+  const summary = view(cache);
+  expect(summary.expense).toBe(18000);
+  expect(summary.income).toBe(0);
+  expect(summary.safe).toBe(0);
+  expect(summary.streak).toBe(1);
+  expect(crossesLimit(summary, expense)).toBe(false);
+  expect(cache.pendingIds()).toEqual(new Set(['log', 'transfer']));
+  expect(shift('2026-01', -1)).toBe('2025-12');
+  expect(paise('1.09')).toBe(109);
+  expect(paise('1.001')).toBeNaN();
+});
+test('category reassignment resolves historical entries and limits without rewriting history', () => {
+  const category = { ...cache.list('categories')[0].data, name: 'Tea', isSystem: false };
+  cache.save('categories', 'tea', category, 'create');
+  cache.save(
+    'transactions',
+    'tx',
+    { ...parseExpense('10 snacks cash', cache), categoryId: 'tea' },
+    'record',
+  );
+  cache.save(
+    'budgets',
+    period + '_tea',
+    { monthKey: period, categoryId: 'tea', limitPaise: 3000 },
+    'budget',
+  );
+  cache.save('categories', 'tea', { ...category, usageCount: 1, redirect: 'category_1' }, 'move');
+  const summary = view(cache);
+  expect(summary.category('tea')).toBe('Snacks & Tea');
+  expect(summary.spent.get('category_1')).toBe(1000);
+  expect(summary.limits.get('category_1')).toBe(3000);
+  expect(summary.categories.some((c) => c.id === 'tea')).toBe(false);
+});
