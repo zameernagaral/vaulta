@@ -4,11 +4,12 @@ import { showDeviceSettings } from './deviceSettings';
 
 Notifications.setNotificationHandler({
   handleNotification: async ({ request }) => {
-    const bill = request.content.data?.screen === 'bills';
+    const screen = request.content.data?.screen;
+    const allow = screen === 'bills' || screen === 'impulse-vault';
     return {
-      shouldShowBanner: bill,
-      shouldShowList: bill,
-      shouldPlaySound: bill,
+      shouldShowBanner: allow,
+      shouldShowList: allow,
+      shouldPlaySound: allow,
       shouldSetBadge: false,
     };
   },
@@ -68,5 +69,60 @@ export async function reminders(uid: string) {
 }
 export async function clearReminders(uid: string) {
   const keys = await reminders(uid);
-  await Promise.all(keys.map((key) => Notifications.cancelScheduledNotificationAsync(key)));
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  const impulseKeys = all
+    .filter((n) => n.identifier.startsWith(impulseChannelId + '-' + uid + '-'))
+    .map((n) => n.identifier);
+  await Promise.all([...keys, ...impulseKeys].map((key) => Notifications.cancelScheduledNotificationAsync(key)));
+}
+
+const impulseChannelId = 'vaulta-impulse';
+export const impulseReminderKey = (uid: string, id: string) =>
+  impulseChannelId + '-' + uid + '-' + id;
+
+/** Schedule a best-effort local reminder when an item's 48h cool-down expires. */
+export async function scheduleImpulseReminder(
+  uid: string,
+  id: string,
+  title: string,
+  expiresAtIso: string,
+  ask = false,
+): Promise<boolean> {
+  try {
+    const channel = await Notifications.setNotificationChannelAsync(impulseChannelId, {
+      name: 'Impulse cool-down',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+    if (channel?.importance === Notifications.AndroidImportance.NONE) return false;
+    let permission = await Notifications.getPermissionsAsync();
+    if (ask && permission.status === 'undetermined' && permission.canAskAgain) {
+      permission = await Notifications.requestPermissionsAsync();
+    }
+    if (!permission.granted) return false;
+    await Notifications.scheduleNotificationAsync({
+      identifier: impulseReminderKey(uid, id),
+      content: {
+        title: '48h cool-down complete',
+        body: `Still want ${title}? Tap Skipped It to boost your savings jar.`,
+        data: { screen: 'impulse-vault', uid },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        channelId: impulseChannelId,
+        date: new Date(expiresAtIso),
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Cancel a scheduled 48h cool-down reminder without throwing. */
+export async function cancelImpulseReminder(uid: string, id: string) {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(impulseReminderKey(uid, id));
+  } catch {
+    // Ignore cancellation failures when notification was never scheduled or already fired.
+  }
 }

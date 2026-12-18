@@ -6,6 +6,7 @@ import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
 import { money, view, type Summary } from '../services/summary';
 import { CashbackLinkEmblem3D } from './CashbackVault3D';
+import { ImpulseVaultEmblem3D } from './ImpulseVault3D';
 import { SplitCoin3D } from './IouVaultHero';
 import { VaultShield3D } from './SpendableVaultHero';
 import { UpiPrism3D } from './UpiQuickFill3D';
@@ -283,6 +284,34 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
                 label={s.cashback.totalLinkedPaise > 0 ? 'Manage' : 'Link'}
                 hintLabel="Link wallet cashback to expenses"
                 onPress={() => router.push('/cashback-link')}
+              />
+            </Row>
+          </AppCard>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <ImpulseVaultEmblem3D
+                  size={36}
+                  active={s.impulses.readyCount > 0 || s.impulses.totalSavedPaise > 0}
+                  animate={s.impulses.readyCount > 0 || s.impulses.coolingCount > 0}
+                />
+                <View style={{ gap: 2, flex: 1 }}>
+                  <Label heading>Impulse vault</Label>
+                  <Label small>
+                    {s.impulses.readyCount > 0
+                      ? `${s.impulses.readyCount} ready to skip`
+                      : s.impulses.coolingCount > 0
+                        ? `${s.impulses.coolingCount} cooling · ${money(s.impulses.coolingTotalPaise)}`
+                        : s.impulses.totalSavedPaise > 0
+                          ? `${money(s.impulses.totalSavedPaise)} saved by waiting`
+                          : 'Pause buys for 48h'}
+                  </Label>
+                </View>
+              </View>
+              <AppButton
+                label="Open vault"
+                hintLabel="Open 48-hour impulse cool-down vault"
+                onPress={() => router.push('/impulse-vault')}
               />
             </Row>
           </AppCard>

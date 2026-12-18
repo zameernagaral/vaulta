@@ -97,11 +97,34 @@ export const models = {
           ? !i.settledAccountId && !i.settledAt
           : !!i.settledAccountId && !!i.settledAt),
     ),
+  impulses: z
+    .strictObject({
+      title: label,
+      amountPaise: money.positive(),
+      note: z.string().max(500),
+      categoryId: key.nullable(),
+      createdAt: z.iso.datetime(),
+      expiresAt: z.iso.datetime(),
+      status: z.enum(['cooling', 'skipped', 'bought']),
+      goalId: key.nullable(),
+      resolvedAt: z.iso.datetime().nullable(),
+      deletedAt: z.int().positive().nullable(),
+    })
+    .refine(
+      (item) =>
+        Date.parse(item.expiresAt) > Date.parse(item.createdAt) &&
+        (item.status === 'cooling'
+          ? !item.goalId && !item.resolvedAt
+          : item.status === 'skipped'
+            ? !!item.goalId && !!item.resolvedAt
+            : !item.goalId && !!item.resolvedAt),
+    ),
 };
 export type Kind = keyof typeof models;
 export type Data<K extends Kind> = z.infer<(typeof models)[K]>;
 export type Entry = Data<'transactions'>;
 export type Iou = Data<'ious'>;
+export type Impulse = Data<'impulses'>;
 export const kinds = Object.keys(models) as Kind[];
 export function validate<K extends Kind>(kind: K, id: string, value: unknown): Data<K> {
   key.parse(id);
@@ -226,4 +249,23 @@ export function iouDeltas(old: Iou | null, next: Iou | null) {
     if (delta === 0) balances.delete(accountId);
   }
   return balances;
+}
+
+export function impulseGoalDeltas(old: Impulse | null, next: Impulse | null) {
+  const goals = new Map<string, number>();
+  const add = (goalId: string, delta: number) =>
+    goals.set(goalId, (goals.get(goalId) ?? 0) + delta);
+  for (const [item, sign] of [
+    [old, -1],
+    [next, 1],
+  ] as const) {
+    if (!item || item.deletedAt) continue;
+    if (item.status === 'skipped' && item.goalId) {
+      add(item.goalId, item.amountPaise * sign);
+    }
+  }
+  for (const [goalId, delta] of goals) {
+    if (delta === 0) goals.delete(goalId);
+  }
+  return goals;
 }

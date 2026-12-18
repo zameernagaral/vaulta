@@ -36,13 +36,13 @@ function SessionRoutes() {
   const handledUrl = useRef<string | null>(null);
   useEffect(() => {
     const data = response?.notification?.request?.content?.data;
-    if (
-      session?.access === 'active' &&
-      data?.screen === 'bills' &&
-      data.uid === session.ledger?.cache.uid
-    ) {
+    if (session?.access !== 'active' || data?.uid !== session.ledger?.cache.uid) return;
+    if (data?.screen === 'bills') {
       Notifications.clearLastNotificationResponse();
       router.push('/recurring-goals');
+    } else if (data?.screen === 'impulse-vault') {
+      Notifications.clearLastNotificationResponse();
+      router.push('/impulse-vault');
     }
   }, [response, session?.access, session?.ledger]);
   useEffect(() => {
@@ -80,7 +80,7 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'upi-quick-fill', 'cashback-link', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
+        {['quick-add', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}
