@@ -98,7 +98,7 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
+        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}

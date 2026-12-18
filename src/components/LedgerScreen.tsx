@@ -97,6 +97,10 @@ export function LedgerScreen({
                     label="Burn rate"
                     onPress={() => router.push('/burn-rate')}
                   />
+                  <AppButton
+                    label="Savings jars"
+                    onPress={() => router.push('/liquid-jars')}
+                  />
                 </Row>
               )}
               <LedgerRows name={name} />

@@ -7,6 +7,7 @@ import { VaultShield3D } from '../src/components/SpendableVaultHero';
 import { AppButton, AppCard, AppInput } from '../src/components/kit';
 import { Label, Choices, Problem, Row } from '../src/components/ui';
 import { useLedger } from '../src/services/navigation';
+import { JAR_THEMES, normalizeJarTheme } from '../src/services/liquidJars';
 import { isAccountProtected } from '../src/services/spendable';
 import { view, paise } from '../src/services/summary';
 import { models } from '../src/services/model';
@@ -44,6 +45,7 @@ export default function Editor() {
   const [account, setAccount] = useState(bill?.accountId ?? s.active[0]?.id ?? '');
   const [category, setCategory] = useState(bill ? s.resolve(bill.categoryId) : '');
   const [extra, setExtra] = useState('');
+  const [jarTheme, setJarTheme] = useState(() => normalizeJarTheme(goal?.color));
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false),
     [done, setDone] = useState(false);
@@ -183,8 +185,8 @@ export default function Editor() {
                   targetPaise: n,
                   savedPaise: (goal?.savedPaise ?? 0) + (extra ? paise(extra) : 0),
                   targetDate: goal?.targetDate ?? null,
-                  color: 'metal',
-                  icon: 'savings',
+                  color: jarTheme,
+                  icon: goal?.icon ?? 'savings',
                 },
             id || undefined,
           );
@@ -275,12 +277,21 @@ export default function Editor() {
         />
       )}
       {kind === 'goals' && (
-        <AppInput
-          label="Add contribution (₹)"
-          value={extra}
-          keyboardType="decimal-pad"
-          onChangeText={(v) => update(() => setExtra(v))}
-        />
+        <>
+          <AppInput
+            label="Add contribution (₹)"
+            value={extra}
+            keyboardType="decimal-pad"
+            onChangeText={(v) => update(() => setExtra(v))}
+          />
+          <Label small>Liquid theme</Label>
+          <Choices
+            wrap
+            items={JAR_THEMES.map((t) => [t.id, t.label])}
+            value={jarTheme}
+            onChange={(v) => update(() => setJarTheme(normalizeJarTheme(v)))}
+          />
+        </>
       )}
       {kind === 'recurring' && (
         <>

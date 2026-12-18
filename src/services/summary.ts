@@ -6,6 +6,7 @@ import { summarizeCheckin } from './checkin';
 import { summarizeHeatmap } from './heatmap';
 import { summarizeImpulses } from './impulses';
 import { summarizeIous } from './ious';
+import { summarizeLiquidJars } from './liquidJars';
 import { summarizeSpendable } from './spendable';
 import { budgetHealth } from './spending';
 
@@ -117,6 +118,7 @@ export function view(cache: Cache) {
     netExpenseById: cashback.byExpense,
   });
   const checkin = summarizeCheckin(cache);
+  const liquidJars = summarizeLiquidJars(cache.list('goals'), today);
   return {
     accounts,
     active: accounts.filter((a) => !a.data.isArchived),
@@ -142,6 +144,7 @@ export function view(cache: Cache) {
     burnRate,
     heatmap,
     checkin,
+    liquidJars,
   };
 }
 export type Summary = ReturnType<typeof view>;
