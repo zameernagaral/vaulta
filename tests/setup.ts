@@ -1,4 +1,5 @@
 jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
   useLastNotificationResponse: () => null,
   getAllScheduledNotificationsAsync: async () => [],
 }));

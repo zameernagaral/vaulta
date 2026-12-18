@@ -1,4 +1,4 @@
-import { reminders, reminderKey, setReminder } from '../src/services/reminders';
+import { reminders, reminderHelp, reminderKey, setReminder } from '../src/services/reminders';
 import { useEffect, useState } from 'react';
 import { Alert, Keyboard } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -142,15 +142,6 @@ export default function Editor() {
             (!account || !category || !Number.isInteger(+day) || +day < 1 || +day > 31)
           )
             return fail('Choose an account, category and day from 1 to 31.');
-          if (id && bill && (remove || +day !== bill.dayOfMonth)) {
-            void reminders(cache.uid)
-              .then((keys) =>
-                keys.includes(reminderKey(cache.uid, id))
-                  ? setReminder(cache.uid, id, +day, !remove)
-                  : undefined,
-              )
-              .catch(() => Alert.alert('Check your reminder settings.'));
-          }
           ledger.save(
             'recurring',
             remove
@@ -167,6 +158,15 @@ export default function Editor() {
                 },
             id || undefined,
           );
+          if (id && bill && (remove || +day !== bill.dayOfMonth)) {
+            void reminders(cache.uid)
+              .then((keys) =>
+                keys.includes(reminderKey(cache.uid, id))
+                  ? setReminder(cache.uid, id, +day, !remove)
+                  : undefined,
+              )
+              .catch(reminderHelp);
+          }
           break;
         case 'goals':
           ledger.save(

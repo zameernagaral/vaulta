@@ -4,7 +4,7 @@ import { AppCard, AppButton, EmptyState } from '../src/components/kit';
 import { Amount, Label, Progress, Problem, Row, editor } from '../src/components/ui';
 import { useLedger } from '../src/services/navigation';
 import { view } from '../src/services/summary';
-import { reminders, reminderKey, setReminder } from '../src/services/reminders';
+import { reminders, reminderHelp, reminderKey, setReminder } from '../src/services/reminders';
 
 export default function RecurringGoals() {
   const ledger = useLedger(),
@@ -12,6 +12,7 @@ export default function RecurringGoals() {
     s = view(cache);
   const bills = cache.list('recurring'),
     goals = cache.list('goals');
+  const [updating, setUpdating] = useState(false);
   const [error, setError] = useState(''),
     [scheduled, setScheduled] = useState<string[]>([]);
   useEffect(() => {
@@ -45,14 +46,18 @@ export default function RecurringGoals() {
             <Row>
               <AppButton label="Edit" onPress={() => editor('recurring', id)} />
               <AppButton
+                disabled={updating}
                 label={reminder ? 'Stop reminder' : 'Remind me'}
                 onPress={async () => {
                   try {
-                    await setReminder(cache.uid, id, b.dayOfMonth, !reminder);
+                    setUpdating(true);
+                    await setReminder(cache.uid, id, b.dayOfMonth, !reminder, true);
                     setScheduled(await reminders(cache.uid));
                     setError('');
-                  } catch {
-                    setError('Allow notifications in Android settings and try again.');
+                  } catch (error) {
+                    reminderHelp(error);
+                  } finally {
+                    setUpdating(false);
                   }
                 }}
               />

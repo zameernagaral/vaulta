@@ -80,12 +80,7 @@ export class Cache {
       this.db.runSync('INSERT OR IGNORE INTO loaded VALUES (?,?)', this.uid, this.period);
     });
   }
-  save<K extends Exclude<Kind, 'profile'>>(
-    kind: K,
-    id: string,
-    data: Data<K> | null,
-    revision: string,
-  ) {
+  save<K extends Kind>(kind: K, id: string, data: Data<K> | null, revision: string) {
     if (!this.ready) throw Error('Load ledger first');
     key.parse(id);
     key.parse(revision);

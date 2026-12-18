@@ -151,3 +151,17 @@ test('category reassignment resolves historical entries and limits without rewri
   expect(summary.limits.get('category_1')).toBe(3000);
   expect(summary.categories.some((c) => c.id === 'tea')).toBe(false);
 });
+
+test('offline theme choices survive reopening and preserve the streak', () => {
+  cache.save('transactions', 'a', parseExpense('180 snacks upi lite', cache), 'first');
+  const profile = cache.list('profile')[0].data;
+  cache.save('profile', 'settings', { ...profile, theme: 'dark' }, 'second');
+  const reopened = new Cache(db, 'alice', period);
+  expect(reopened.list('profile')[0].data).toEqual({ ...profile, theme: 'dark' });
+  reopened.acknowledge(reopened.next()!.seq);
+  expect(reopened.next()?.change).toMatchObject({
+    kind: 'profile',
+    previous: 'first',
+    data: { theme: 'dark' },
+  });
+});

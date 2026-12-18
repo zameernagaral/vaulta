@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { AccessContext } from '../services/navigation';
 import { StyleSheet, useColorScheme } from 'react-native';
 
 export const palettes = {
@@ -24,7 +26,12 @@ export const palettes = {
     coral: '#AB302A',
   },
 };
-export const useColors = () => palettes[useColorScheme() === 'light' ? 'light' : 'dark'];
+export function useColors() {
+  const system = useColorScheme();
+  const theme = useContext(AccessContext)?.theme;
+  if (theme === 'light' || theme === 'dark') return palettes[theme];
+  return palettes[system === 'light' ? 'light' : 'dark'];
+}
 export const space = { gap: 8, gutter: 16, section: 24 };
 export const radius = { control: 8, card: 16, sheet: 24 };
 export const type = StyleSheet.create({

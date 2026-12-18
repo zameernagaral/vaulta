@@ -8,7 +8,7 @@ import { useFirebaseSession } from '../src/services/session';
 
 import { ErrorBoundary, ScreenShell } from '../src/components/kit';
 import { config } from '../src/services/env';
-import { AccessContext } from '../src/services/navigation';
+import { AccessContext, useSession } from '../src/services/navigation';
 import { useColors } from '../src/theme/tokens';
 
 export default function Root() {
@@ -28,7 +28,6 @@ export default function Root() {
 }
 
 function SessionRoutes() {
-  const c = useColors();
   const session = useFirebaseSession();
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
@@ -48,33 +47,40 @@ function SessionRoutes() {
         <Skeleton />
       </ScreenShell>
     );
-  const { access } = session;
-  const destination = access === 'signedOut' ? '(auth)' : access === 'locked' ? 'lock' : '(tabs)';
   return (
     <AccessContext.Provider value={session}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
-        <Stack.Screen name="index" />
-        <Stack.Protected redirectTo={destination} guard={access === 'signedOut'}>
-          <Stack.Screen name="(auth)" />
-        </Stack.Protected>
-        <Stack.Protected redirectTo={destination} guard={access === 'locked'}>
-          <Stack.Screen name="lock" />
-        </Stack.Protected>
-        <Stack.Protected redirectTo={destination} guard={access === 'active'}>
-          <Stack.Screen name="(tabs)" />
-          {['quick-add', 'editor', 'search', 'recurring-goals', 'settings'].map((name) => (
-            <Stack.Screen
-              key={name}
-              name={name}
-              options={{
-                presentation: 'transparentModal',
-                animation: 'slide_from_bottom',
-                contentStyle: { backgroundColor: 'transparent' },
-              }}
-            />
-          ))}
-        </Stack.Protected>
-      </Stack>
+      <SessionStack />
     </AccessContext.Provider>
+  );
+}
+
+function SessionStack() {
+  const c = useColors();
+  const { access } = useSession();
+  const destination = access === 'signedOut' ? '(auth)' : access === 'locked' ? 'lock' : '(tabs)';
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.canvas } }}>
+      <Stack.Screen name="index" />
+      <Stack.Protected redirectTo={destination} guard={access === 'signedOut'}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+      <Stack.Protected redirectTo={destination} guard={access === 'locked'}>
+        <Stack.Screen name="lock" />
+      </Stack.Protected>
+      <Stack.Protected redirectTo={destination} guard={access === 'active'}>
+        <Stack.Screen name="(tabs)" />
+        {['quick-add', 'editor', 'search', 'recurring-goals', 'settings', 'privacy'].map((name) => (
+          <Stack.Screen
+            key={name}
+            name={name}
+            options={{
+              presentation: 'transparentModal',
+              animation: 'slide_from_bottom',
+              contentStyle: { backgroundColor: 'transparent' },
+            }}
+          />
+        ))}
+      </Stack.Protected>
+    </Stack>
   );
 }

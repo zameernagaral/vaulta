@@ -119,6 +119,11 @@ export async function commit(db: Firestore, uid: string, change: Change) {
   await runTransaction(db, async (tx) => {
     const before = (await tx.get(ref)).data();
     if (before?.revision === revision || (!before && data === null)) return;
+    // Merge only the preference so another device's streak survives an offline change.
+    if (kind === 'profile' && data && before) {
+      tx.update(ref, { theme: models.profile.parse(data).theme, ...stamp });
+      return;
+    }
     if ((before?.revision ?? null) !== previous) throw Error('Revision conflict');
     if (data === null) {
       if (!['budgets', 'goals', 'recurring'].includes(kind)) throw Error('Archive required');

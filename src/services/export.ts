@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { shareAsync } from 'expo-sharing';
+import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import type { Ledger } from './ledger';
 import type { Entry } from './model';
 
@@ -20,7 +20,9 @@ export function csvText(rows: { id: string; data: Entry }[]) {
       ),
   ].join('\r\n');
 }
+export class SharingUnavailable extends Error {}
 export async function exportLedger(ledger: Ledger, csv: boolean) {
+  if (!(await isAvailableAsync())) throw new SharingUnavailable();
   const data = await ledger.backup(csv);
   const file = new File(Paths.cache, 'Vaulta-' + Date.now() + (csv ? '.csv' : '.json'));
   try {

@@ -3,18 +3,21 @@ import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
 let mockAccess = 'signedOut';
+const mockSetTheme = jest.fn();
 const mockSave = jest.fn();
 const mockData = require('../src/services/model').seeds(1);
 
 jest.mock('../src/services/session', () => ({
   useFirebaseSession: () => ({
     access: mockAccess,
+    theme: 'automatic',
     unlock: jest.fn(async () => {}),
     ledger:
       mockAccess === 'active'
         ? {
             online: true,
             save: mockSave,
+            setTheme: mockSetTheme,
             cache: {
               uid: 'alice',
               period: '2026-12',
@@ -77,4 +80,24 @@ test('quick entry expands and accepts an expense', async () => {
     }),
     undefined,
   );
+});
+
+test('settings links to the offline policy and gates deletion behind password entry', async () => {
+  mockAccess = 'active';
+  await renderRouter('app', { initialUrl: '/settings' });
+  await fireEvent.press(await screen.findByText('Dark'));
+  expect(mockSetTheme).toHaveBeenCalledWith('dark');
+  expect(screen.queryByLabelText('Current password')).toBeNull();
+  await fireEvent.press(screen.getByText('Delete account'));
+  expect(screen.getByLabelText('Current password')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Cancel deletion'));
+  await fireEvent.press(screen.getByText('Privacy Policy'));
+  expect(await screen.findByText('On this phone')).toBeTruthy();
+});
+
+test('closing a cold settings deep link opens Records', async () => {
+  mockAccess = 'active';
+  await renderRouter('app', { initialUrl: '/settings' });
+  await fireEvent.press(await screen.findByText('Close'));
+  expect(await screen.findByText('No entries')).toBeTruthy();
 });

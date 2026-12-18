@@ -14,7 +14,19 @@
       "expo-secure-store",
       "expo-sqlite",
       "expo-sharing",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-light.png",
+          "imageWidth": 176,
+          "backgroundColor": "#FAF8F2",
+          "dark": {
+            "image": "./assets/foreground.png",
+            "backgroundColor": "#0B0E14"
+          }
+        }
+      ]
     ],
     "android": {
       "package": "com.zameerabdulkalamnagaral.vaulta",
@@ -29,7 +41,13 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
-      ]
-    }
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/foreground.png",
+        "backgroundColor": "#0B0E14",
+        "monochromeImage": "./assets/monochrome.png"
+      }
+    },
+    "icon": "./assets/icon.png"
   }
 }

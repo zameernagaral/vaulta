@@ -1,18 +1,35 @@
+import { AppState } from 'react-native';
+import { lockHelp } from '../src/services/deviceSettings';
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../src/services/navigation';
 import { ScreenShell, AppButton, EmptyState } from '../src/components/kit';
 export default function Lock() {
   const { unlock, signOut } = useSession();
   const [message, setMessage] = useState('Verify with your device lock.');
+  const [failed, setFailed] = useState(false);
   const started = useRef(false);
+  const verifying = useRef(false);
   function verify() {
-    void unlock().catch(() => setMessage('Try again with your fingerprint or device PIN.'));
+    if (verifying.current) return;
+    verifying.current = true;
+    void unlock()
+      .catch(() => {
+        setMessage('Try again with your fingerprint or device PIN.');
+        setFailed(true);
+      })
+      .finally(() => {
+        verifying.current = false;
+      });
   }
   useEffect(() => {
-    if (!started.current) {
+    function onActive(state: string | null | undefined) {
+      if (state !== 'active' || started.current) return;
       started.current = true;
       verify();
     }
+    const subscription = AppState.addEventListener('change', onActive);
+    onActive(AppState.currentState);
+    return () => subscription.remove();
   }, [unlock]);
   return (
     <ScreenShell>
@@ -21,7 +38,11 @@ export default function Lock() {
         message={message}
         action={{ label: 'Try again', onPress: verify }}
       />
-      <AppButton label="Sign out" onPress={signOut} />
+      {failed && <AppButton label="Device lock help" onPress={lockHelp} />}
+      <AppButton
+        label="Sign out"
+        onPress={() => signOut().catch(() => setMessage('Could not sign out. Try again.'))}
+      />
     </ScreenShell>
   );
 }

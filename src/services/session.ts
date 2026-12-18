@@ -70,6 +70,7 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
   }
   return {
     access,
+    theme: ledger?.cache.list('profile')[0]?.data.theme ?? 'automatic',
     lockEnabled: enabled,
     async unlock() {
       await verify();

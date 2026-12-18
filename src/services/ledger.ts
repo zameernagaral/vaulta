@@ -31,6 +31,14 @@ export class Ledger {
     void this.sync();
     return id;
   }
+  setTheme(theme: Data<'profile'>['theme']) {
+    const profile = this.cache.list('profile')[0]?.data;
+    if (!profile || this.blocked) throw Error('Settings unavailable');
+    if (theme === profile.theme) return;
+    this.cache.save('profile', 'settings', { ...profile, theme }, this.newId());
+    this.set('Changes pending');
+    void this.sync();
+  }
   async previousBudgets(period: string) {
     const local = this.cache.budgetsFor(period);
     if (local) return local.map((r) => r.data);

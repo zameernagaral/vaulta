@@ -80,7 +80,8 @@ export function BottomSheet({
               label="Close"
               onPress={() => {
                 Keyboard.dismiss();
-                router.back();
+                if (router.canGoBack()) router.back();
+                else router.replace('/(tabs)/records');
               }}
             />
           </View>

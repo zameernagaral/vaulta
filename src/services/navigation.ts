@@ -4,6 +4,7 @@ import type { Ledger } from './ledger';
 export type Access = 'signedOut' | 'locked' | 'active';
 export const AccessContext = createContext<{
   access: Access;
+  theme: 'automatic' | 'dark' | 'light';
   ledger: Ledger | null;
   lockEnabled: boolean;
   toggleLock: () => Promise<void>;
