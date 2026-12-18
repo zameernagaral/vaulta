@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
 import { money, view, type Summary } from '../services/summary';
+import { CashbackLinkEmblem3D } from './CashbackVault3D';
 import { SplitCoin3D } from './IouVaultHero';
 import { VaultShield3D } from './SpendableVaultHero';
 import { UpiPrism3D } from './UpiQuickFill3D';
@@ -40,10 +41,36 @@ const EntryRow = memo(function EntryRow({
         },
       },
     ]);
+  const expenseLink = t.type === 'expense' ? s.cashback.byExpense.get(id) : undefined;
+  const incomeLink = t.type === 'income' ? s.cashback.byCashback.get(id) : undefined;
+  const isCashbackCandidate =
+    t.type === 'income' && s.cashback.unlinkedCandidates.some((item) => item.id === id);
   const label =
     t.type === 'transfer'
       ? s.account(t.accountId) + ' → ' + s.account(t.toAccountId)
       : s.category(t.categoryId);
+  const cashbackActions = expenseLink
+    ? [
+        {
+          text: 'Link cashback',
+          onPress: () => router.push({ pathname: '/cashback-link', params: { expenseId: id } }),
+        },
+      ]
+    : incomeLink
+      ? [
+          {
+            text: 'Change link',
+            onPress: () => router.push({ pathname: '/cashback-link', params: { cashbackId: id } }),
+          },
+        ]
+      : isCashbackCandidate
+        ? [
+            {
+              text: 'Link to expense',
+              onPress: () => router.push({ pathname: '/cashback-link', params: { cashbackId: id } }),
+            },
+          ]
+        : [];
   return (
     <Swipeable
       renderRightActions={() => (
@@ -59,6 +86,7 @@ const EntryRow = memo(function EntryRow({
         onPress={() =>
           Alert.alert(label, money(t.amountPaise), [
             { text: 'Edit', onPress: edit },
+            ...cashbackActions,
             { text: 'Delete', onPress: remove },
             { text: 'Cancel', style: 'cancel' },
           ])
@@ -76,6 +104,10 @@ const EntryRow = memo(function EntryRow({
           {[
             t.type === 'transfer' ? 'Transfer' : s.account(t.accountId),
             t.note,
+            expenseLink
+              ? `Net ${money(expenseLink.netPaise)} (−${money(expenseLink.appliedPaise)} cashback)`
+              : '',
+            incomeLink ? 'Linked cashback' : '',
             pending ? 'Pending' : '',
           ]
             .filter(Boolean)
@@ -226,6 +258,32 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
                 </Label>
               </View>
               <AppButton label="View IOUs" onPress={() => router.push('/ious')} />
+            </Row>
+          </AppCard>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <CashbackLinkEmblem3D
+                  size={36}
+                  active={s.cashback.totalLinkedPaise > 0 || s.cashback.unlinkedCandidates.length > 0}
+                  animate={s.cashback.totalLinkedPaise > 0 || s.cashback.unlinkedCandidates.length > 0}
+                />
+                <View style={{ gap: 2, flex: 1 }}>
+                  <Label heading>Net-spend cashback</Label>
+                  <Label small>
+                    {s.cashback.totalLinkedPaise > 0
+                      ? `${money(s.cashback.totalLinkedPaise)} cashback linked · Net spend ${money(s.expense)}`
+                      : s.cashback.unlinkedCandidates.length > 0
+                        ? `${s.cashback.unlinkedCandidates.length} wallet cashback ready`
+                        : 'Tie Amazon Pay & Payzapp cashback'}
+                  </Label>
+                </View>
+              </View>
+              <AppButton
+                label={s.cashback.totalLinkedPaise > 0 ? 'Manage' : 'Link'}
+                hintLabel="Link wallet cashback to expenses"
+                onPress={() => router.push('/cashback-link')}
+              />
             </Row>
           </AppCard>
         </View>

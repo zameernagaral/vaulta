@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
+import { CashbackCardTransition, CashbackLinkEmblem3D } from '../src/components/CashbackVault3D';
 import { CoinLanding } from '../src/components/CoinLanding';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { UpiBannerEntrance, UpiPrism3D } from '../src/components/UpiQuickFill3D';
@@ -17,6 +18,7 @@ import { type as typography, useColors } from '../src/theme/tokens';
 import { readClipboardText } from '../src/services/clipboard';
 import { useSession, useLedger } from '../src/services/navigation';
 import { createSplitExpense, equalSplit } from '../src/services/ious';
+import { isCashbackAccount } from '../src/services/cashback';
 import { parseExpense } from '../src/services/spending';
 import { crossesLimit, money, paise, view } from '../src/services/summary';
 import { localDate, type Entry } from '../src/services/model';
@@ -67,6 +69,7 @@ export default function QuickAdd() {
       '',
   );
   const [to, setTo] = useState(old?.toAccountId ?? '');
+  const [linkedExpenseId, setLinkedExpenseId] = useState(old?.linkedExpenseId ?? '');
   const [category, setCategory] = useState(
     old?.categoryId
       ? s.resolve(old.categoryId)
@@ -221,6 +224,7 @@ export default function QuickAdd() {
       monthKey: s.period,
       deletedAt: null,
       recurringId: old?.recurringId ?? null,
+      linkedExpenseId: kind === 'income' && linkedExpenseId ? linkedExpenseId : null,
     };
     busy.current = true;
     const overBudget = crossesLimit(s, entry, old);
@@ -313,6 +317,7 @@ export default function QuickAdd() {
             setKind(v as Entry['type']);
             setCategory('');
             setDraft('');
+            if (v !== 'income') setLinkedExpenseId('');
           })
         }
       />
@@ -404,6 +409,48 @@ export default function QuickAdd() {
                   onPress={() => setAll(!all)}
                 />
               )}
+              {kind === 'income' &&
+                (isCashbackAccount(s.account(account)) ||
+                  /cashback|refund/i.test(s.category(category)) ||
+                  Boolean(linkedExpenseId)) &&
+                (() => {
+                  const recentExpenses = s.records
+                    .filter((r) => r.data.type === 'expense')
+                    .slice(0, 12);
+                  const linkedExp = recentExpenses.find((r) => r.id === linkedExpenseId) ??
+                    s.records.find((r) => r.id === linkedExpenseId && r.data.type === 'expense');
+                  if (!recentExpenses.length && !linkedExp) return null;
+                  const items = [
+                    ['', 'No link'] as const,
+                    ...recentExpenses.map(
+                      (r) =>
+                        [
+                          r.id,
+                          `${s.category(r.data.categoryId)} · ${money(r.data.amountPaise)}`,
+                        ] as const,
+                    ),
+                  ];
+                  return (
+                    <CashbackCardTransition triggerKey="qa_cashback_link">
+                      <View style={{ gap: 8 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <CashbackLinkEmblem3D size={28} active={Boolean(linkedExpenseId)} animate />
+                          <Label small>Link to expense (Net Spend)</Label>
+                        </View>
+                        <Choices
+                          items={items}
+                          value={linkedExpenseId}
+                          onChange={(v) => change(() => setLinkedExpenseId(v))}
+                        />
+                        {linkedExp && (
+                          <Label tone="champagne">
+                            {`Reduces ${s.category(linkedExp.data.categoryId)} net spend (${money(linkedExp.data.amountPaise)})`}
+                          </Label>
+                        )}
+                      </View>
+                    </CashbackCardTransition>
+                  );
+                })()}
             </>
           )}
         </>

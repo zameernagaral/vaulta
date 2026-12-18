@@ -24,7 +24,8 @@ service cloud.firestore {
             && d.occurredAt is string && d.note is string && d.note.size() <= 500
             && d.accountId is string && d.accountId.size() > 0
             && ((d.type == 'transfer' && d.toAccountId is string && d.toAccountId != d.accountId && d.categoryId == null)
-              || (d.type in ['income','expense'] && d.categoryId is string && d.toAccountId == null));
+              || (d.type in ['income','expense'] && d.categoryId is string && d.toAccountId == null))
+            && (!('linkedExpenseId' in d) || d.linkedExpenseId == null || (d.type == 'income' && d.linkedExpenseId is string && d.linkedExpenseId.size() > 0 && d.linkedExpenseId.size() <= 128));
         }
         function validIou(d) {
           return d.person is string && d.person.size() >= 1 && d.person.size() <= 100

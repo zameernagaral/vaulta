@@ -10,11 +10,21 @@ export function csvText(rows: { id: string; data: Entry }[]) {
     return '"' + safe.replaceAll('"', '""') + '"';
   };
   return [
-    'id,occurredAt,type,amountPaise,accountId,toAccountId,categoryId,note',
+    'id,occurredAt,type,amountPaise,accountId,toAccountId,categoryId,note,linkedExpenseId',
     ...rows
       .filter((r) => !r.data.deletedAt)
       .map(({ id, data: t }) =>
-        [id, t.occurredAt, t.type, t.amountPaise, t.accountId, t.toAccountId, t.categoryId, t.note]
+        [
+          id,
+          t.occurredAt,
+          t.type,
+          t.amountPaise,
+          t.accountId,
+          t.toAccountId,
+          t.categoryId,
+          t.note,
+          t.linkedExpenseId ?? '',
+        ]
           .map(quote)
           .join(','),
       ),
