@@ -1,8 +1,8 @@
 # Vaulta — Build Checklist (v19)
 
 - [x] **Step 1 — `/plan`**: Pre-code PRD, Architecture (Mermaid + Firestore model), User Flows, Seed Content, Refs, Git `main` + `dev`.
-- [ ] **Step 2 — `/design`**: Bespoke Tactile Spatial Fintech visual identity, 5-tab mobile shell spec, 3D card & Quick-Add craft, `docs/design/vql.json`.
-- [ ] **Step 3 — `/scaffold`**: Expo Router + TypeScript repo, strict Zod `EXPO_PUBLIC_*` env validation, 5-tab AppShell, two-layer tactile UI kit, test harness.
+- [x] **Step 2 — `/design`**: Approved Brushed Gold visual identity (`docs/DESIGN.md`), 5-tab mobile shell spec, 3D card & Quick-Add craft, `docs/design/mql.json`.
+- [x] **Step 3 — `/scaffold`**: Expo Router + TypeScript repo, strict Zod `EXPO_PUBLIC_*` env validation, 5-tab AppShell, two-layer tactile UI kit, test harness.
 - [ ] **Step 4 — `/backend`**: Firebase Auth (`expo-secure-store`) + offline-first Firestore repos, strict `firestore.rules`, first-login seeding, Smart NL Parser, Safe-to-Spend & budget math, unit tests.
 - [ ] **Step 5 — `/build-ui`**: Zero-mock dynamic 5 tabs + Quick-Add bottom sheet (Smart Input + haptic keypad + coin-drop), 3D gyroscope cards, Recurring & Goals, Analysis charts, Settings + CSV/JSON export.
 - [SKIPPED - single-user personal Android app; in-app Settings covers preferences, export & data deletion] **Step 6 — `/admin`**: Control Plane.

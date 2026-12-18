@@ -1,0 +1,107 @@
+{
+  "product": "Vaulta",
+  "platform": "Android",
+  "status": "unrun",
+  "matrix": {
+    "themes": ["dark", "light"],
+    "widthDp": [320, 412],
+    "fontScale": [1, 2],
+    "navigation": ["gesture", "three-button"],
+    "states": ["populated", "empty", "offline with cache", "offline without cache", "reconnected"]
+  },
+  "protocol": [
+    "Run every screen and shared audit in both themes. Exercise each applicable state, including 320dp at 200% text and both system navigation modes.",
+    "Record check ID, device, theme, width, scale, navigation, state, pass/fail and screenshot or trace using test data. Explain skipped cases. Any failed check blocks sign-off."
+  ],
+  "audits": [
+    {
+      "id": "targets",
+      "minWidthDp": 48,
+      "minHeightDp": 48,
+      "scope": "Every pressable including tab, back, month arrow, chip, keypad key, chart selector, row action, sheet close, dialog and FAB.",
+      "pass": "Inspect effective hit bounds in dp after parent clipping. Both axes meet the minimum. Tap inside all four edges and center. Only the intended control fires. No overlap or system obstruction."
+    },
+    {
+      "id": "contrast",
+      "minTextRatio": 4.5,
+      "minUiRatio": 3,
+      "maxAccentPercent": 5,
+      "pass": "Check text including hints, meaningful icons, outlines, focus and chart marks against adjacent surfaces at rest and maximum tilt. Measure accent coverage per viewport. Verify labels or patterns convey every status without color."
+    },
+    {
+      "id": "shell",
+      "pass": "Records, Analysis, Budgets, Accounts, Categories stay reachable and labeled. Switch away and back to verify month, scroll and filters. Check system bars, cutout, keyboard, expanded sheet, last row and ₹1,23,45,678.90 for clipping or overlap."
+    },
+    {
+      "id": "access",
+      "pass": "TalkBack reads selected tab, amount, category and action in order. Sheets contain focus, Back dismisses safely and focus returns to opener. Buttons duplicate gestures. Disable motion, sensors and vibration and verify all outcomes remain visible."
+    },
+    {
+      "id": "motion",
+      "pass": "Profile release scrolling, sheet save and wallet tilt on a 60Hz device. Check frame times against 16.7ms and investigate dropped frames. A failed save retains input and gives no success cue."
+    }
+  ],
+  "screens": [
+    {
+      "id": "auth",
+      "routes": ["/(auth)/login", "/(auth)/signup", "/(auth)/reset"],
+      "pass": "Check blank and invalid fields, offline retry and success. Signed-out deep links redirect to login. Lock hides amounts on launch and resume. Verify biometric fallback and one-time seed of seven accounts and 17 categories."
+    },
+    {
+      "id": "records",
+      "routes": ["/(tabs)/records", "/search"],
+      "pass": "Check month totals, date groups, streak once per day, swipe edit and confirmed delete. With ₹900 remaining and 3 days left show ₹300 safe today. Clamp overspend to zero. Combine account, category, type and date filters.",
+      "empty": "Empty month offers Add. No matches offers Clear filters. Missing budget offers Set budget."
+    },
+    {
+      "id": "entry",
+      "routes": ["/quick-add"],
+      "pass": "From Records time a practiced expense through local Save in under 4s. Test both keypad and offline '180 snacks upi lite'. Verify ₹180, Snacks & Tea, UPI Lite, six frequent categories and last account. Check income, transfer, blank amount, duplicate tap and one save cue."
+    },
+    {
+      "id": "wallet",
+      "routes": ["/(tabs)/accounts"],
+      "pass": "Check net, income and expenses. Add, edit and archive. Transfer ₹100 from Savings to UPI Lite. Balances change by opposite amounts, net and expense/income stay unchanged. Reject identical endpoints.",
+      "empty": "Zero balances read ₹0. With no active accounts offer Add account."
+    },
+    {
+      "id": "limits",
+      "routes": ["/(tabs)/budgets"],
+      "pass": "Set ₹100 and spend to ₹79, ₹80, ₹99 and ₹100. Verify amber at 80%, coral and two pulses at 100%, no repeat on reopening. Copy prior month twice without duplicate limits.",
+      "empty": "Offer Set budget and enable Copy only with prior limits."
+    },
+    {
+      "id": "plans",
+      "routes": ["/recurring-goals"],
+      "pass": "Open a due reminder. Mark Paid twice and verify one transaction this month. Contribute to a jar and verify saved amount, target and fill.",
+      "empty": "Show independent Add bill and Create goal prompts."
+    },
+    {
+      "id": "categories",
+      "routes": ["/(tabs)/categories"],
+      "pass": "Create and edit in Expense and Income. Require reassignment before deleting a used category. Verify history and totals after cancel and confirm.",
+      "empty": "Offer Add category in the selected group."
+    },
+    {
+      "id": "analysis",
+      "routes": ["/(tabs)/analysis"],
+      "pass": "Reconcile Expense Overview, Income Overview, Expense Flow, Income Flow and Account Analysis with ledger data. Check readable breakdowns and Top 3 Spending Leaks ranking.",
+      "empty": "Show month-specific no-data copy without dummy segments, invalid percentages or invented rankings."
+    },
+    {
+      "id": "settings",
+      "routes": ["/settings"],
+      "pass": "Check theme persistence, lock, reminders, privacy notice and sign-out. Parse shared CSV and JSON against test records including an empty ledger. Check cancellation and confirmed wipe on a disposable account only."
+    }
+  ],
+  "offline": [
+    {
+      "id": "cached",
+      "pass": "Warm all tabs, enable airplane mode, add, edit and delete separate entries and transfer funds. Verify pending labels, totals, budgets and charts after restart. Reconnect and verify each change syncs once and pending clears only on acknowledgement."
+    },
+    {
+      "id": "uncached",
+      "pass": "Open an uncached month offline. Show unavailable data and Retry without implying zero spending. Explain unavailable online actions. Reconnect and load the actual month."
+    }
+  ]
+}
