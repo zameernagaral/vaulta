@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.jks
+
+# Expo & Native Builds
+.expo/
+dist/
+build/
+web-build/
+android/
+ios/
+*.apk
+*.aab
+*.ipa
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Testing & Visual Artifacts
+shots/
+coverage/
+tests/vql/auth.json
+playwright-report/
+test-results/
+
+# Python / Tooling / OS
+__pycache__/
+.venv/
+.DS_Store
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
