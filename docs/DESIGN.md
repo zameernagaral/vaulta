@@ -77,8 +77,8 @@ Show Expense / Income / Transfer, amount, smart input, last account and six freq
 Offer a haptic keypad in place of the keyboard. Preview “180 snacks upi lite” as ₹180 · Snacks & Tea · UPI Lite before Save.
 
 1. On Save, block repeat taps. Wait for local acceptance. On error retain the draft and focus its inline error.
-2. With react-native-reanimated on the UI thread, drop a 16dp champagne disc 24dp into the Save check over 140ms.
-3. At contact fire one light expo-haptics impact and spring the check from 0.94 to 1. Close by 280ms and refresh totals.
+2. Center an 80dp minted coin and the saved amount in the sheet. Flip the coin as it falls 104dp over 360ms on the UI thread.
+3. At contact spring in the check, expand a fading ring and fire Android confirmation feedback. Hold for 520ms from contact.
 4. Crossing 100% replaces that impact with two pulses 90ms apart. Never replay on cloud sync or rerender.
 
 Target 60fps and a practiced log under 4s. Reduced motion uses a static check and flat cards. Respect disabled haptics.

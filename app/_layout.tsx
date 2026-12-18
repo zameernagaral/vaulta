@@ -1,5 +1,6 @@
+import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { router } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Skeleton } from '../src/components/ui';
@@ -9,6 +10,7 @@ import { useFirebaseSession } from '../src/services/session';
 import { ErrorBoundary, ScreenShell } from '../src/components/kit';
 import { config } from '../src/services/env';
 import { AccessContext, useSession } from '../src/services/navigation';
+import { extractSharedSnippetFromUrl } from '../src/services/upi';
 import { useColors } from '../src/theme/tokens';
 
 export default function Root() {
@@ -30,6 +32,8 @@ export default function Root() {
 function SessionRoutes() {
   const session = useFirebaseSession();
   const response = Notifications.useLastNotificationResponse();
+  const incomingUrl = Linking.useURL();
+  const handledUrl = useRef<string | null>(null);
   useEffect(() => {
     const data = response?.notification?.request?.content?.data;
     if (
@@ -41,6 +45,13 @@ function SessionRoutes() {
       router.push('/recurring-goals');
     }
   }, [response, session?.access, session?.ledger]);
+  useEffect(() => {
+    if (session?.access !== 'active' || !incomingUrl || handledUrl.current === incomingUrl) return;
+    const snippet = extractSharedSnippetFromUrl(incomingUrl);
+    if (!snippet) return;
+    handledUrl.current = incomingUrl;
+    router.push({ pathname: '/upi-quick-fill', params: { text: snippet } });
+  }, [incomingUrl, session?.access]);
   if (!session)
     return (
       <ScreenShell>
@@ -69,7 +80,7 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'editor', 'search', 'recurring-goals', 'settings', 'privacy'].map((name) => (
+        {['quick-add', 'upi-quick-fill', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}

@@ -61,6 +61,7 @@ export class Ledger {
           budgets: await collect(this.db, uid, 'budgets'),
           goals: await collect(this.db, uid, 'goals'),
           recurring: await collect(this.db, uid, 'recurring'),
+          ious: await collect(this.db, uid, 'ious'),
         };
     if (!ready()) throw Error('Sync first');
     return result;

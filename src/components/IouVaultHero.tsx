@@ -1,0 +1,310 @@
+import { useEffect, useId } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
+import { Gyroscope } from 'expo-sensors';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { radius, space, useColors } from '../theme/tokens';
+import { AppButton } from './kit';
+import { Amount, Label, Row } from './ui';
+
+type CoinProps = {
+  size?: number;
+  animate?: boolean;
+};
+
+/** 3D extruded Brushed Gold split-token coin with gentle UI-thread sway. */
+export function SplitCoin3D({ size = 48, animate = true }: CoinProps) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const reduced = useReducedMotion();
+  const sway = useSharedValue(0);
+  const float = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduced || !animate) {
+      sway.value = 0;
+      float.value = 0;
+      return;
+    }
+    sway.value = withRepeat(
+      withSequence(
+        withTiming(14, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-14, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1,
+      true,
+    );
+    float.value = withRepeat(
+      withSequence(
+        withTiming(-3, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
+        withTiming(2, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1,
+      true,
+    );
+    return () => {
+      cancelAnimation(sway);
+      cancelAnimation(float);
+    };
+  }, [animate, float, reduced, sway]);
+
+  const coinStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 520 },
+      { translateY: float.value },
+      { rotateY: sway.value + 'deg' },
+      { rotateX: '8deg' },
+    ],
+  }));
+
+  const height = Math.round((size * 84) / 80);
+  const edgeId = `coinEdge_${uid}`;
+  const faceId = `coinFace_${uid}`;
+
+  return (
+    <Animated.View style={[{ width: size, height }, coinStyle]} accessible={false}>
+      <Svg width={size} height={height} viewBox="0 0 80 84">
+        <Defs>
+          <LinearGradient id={edgeId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <Stop offset="0%" stopColor="#7C5114" />
+            <Stop offset="32%" stopColor="#F7D986" />
+            <Stop offset="70%" stopColor="#8E5F1A" />
+            <Stop offset="100%" stopColor="#EAC46E" />
+          </LinearGradient>
+          <LinearGradient id={faceId} x1="10%" y1="0%" x2="90%" y2="100%">
+            <Stop offset="0%" stopColor="#FFF2BE" />
+            <Stop offset="42%" stopColor="#E8C574" />
+            <Stop offset="58%" stopColor="#F9DC92" />
+            <Stop offset="100%" stopColor="#BF882E" />
+          </LinearGradient>
+        </Defs>
+        <Circle cx={40} cy={44} r={38} fill={`url(#${edgeId})`} />
+        <Circle cx={40} cy={40} r={38} stroke="#926720" strokeWidth={1.5} fill={`url(#${faceId})`} />
+        <Circle
+          cx={40}
+          cy={40}
+          r={34}
+          fill="none"
+          stroke="#825516"
+          strokeDasharray="2 4"
+          strokeWidth={2.5}
+        />
+        <Circle cx={40} cy={40} r={29} fill="none" stroke="#FFF1BB" strokeOpacity={0.75} />
+        <Path
+          d="M28 24H52 M28 32H52 M35 24C50 24 50 41 35 41H29L45 57"
+          stroke="#4A300A"
+          strokeWidth={4.2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+        <Path
+          d="M52 16L24 64"
+          stroke="#FFF2BE"
+          strokeOpacity={0.45}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+type HeroProps = {
+  pendingTotalPaise: number;
+  pendingCount: number;
+  settledCount: number;
+  onNewSplit: () => void;
+};
+
+/** Interactive 3D gyroscope-tilting Brushed Gold IOU vault summary card. */
+export function IouVaultHero({
+  pendingTotalPaise,
+  pendingCount,
+  settledCount,
+  onNewSplit,
+}: HeroProps) {
+  const c = useColors();
+  const focused = useIsFocused();
+  const reduced = useReducedMotion();
+  const tiltX = useSharedValue(0);
+  const tiltY = useSharedValue(0);
+
+  const totalCount = pendingCount + settledCount;
+  const ratio = totalCount > 0 ? settledCount / totalCount : 0;
+  const barProgress = useSharedValue(reduced ? ratio : 0);
+
+  useEffect(() => {
+    barProgress.value = reduced ? ratio : withTiming(ratio, { duration: 420 });
+  }, [barProgress, ratio, reduced]);
+
+  useEffect(() => {
+    if (!focused || reduced) {
+      tiltX.value = 0;
+      tiltY.value = 0;
+      return;
+    }
+    let live = true;
+    let sub: ReturnType<typeof Gyroscope.addListener> | undefined;
+    const stop = () => {
+      sub?.remove();
+      sub = undefined;
+      tiltX.value = 0;
+      tiltY.value = 0;
+    };
+    async function start() {
+      try {
+        if (
+          !(await Gyroscope.isAvailableAsync()) ||
+          !live ||
+          sub ||
+          AppState.currentState !== 'active'
+        ) {
+          return;
+        }
+        Gyroscope.setUpdateInterval(32);
+        const clampTilt = (v: number) =>
+          withSpring(Math.min(4, Math.max(-4, v * 5)), { overshootClamping: true });
+        sub = Gyroscope.addListener((event) => {
+          tiltX.value = clampTilt(event.x);
+          tiltY.value = clampTilt(event.y);
+        });
+      } catch {
+        stop();
+      }
+    }
+    void start();
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void start();
+      else stop();
+    });
+    return () => {
+      live = false;
+      listener.remove();
+      stop();
+    };
+  }, [focused, reduced, tiltX, tiltY]);
+
+  const frameStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 800 },
+      { rotateX: tiltX.value + 'deg' },
+      { rotateY: tiltY.value + 'deg' },
+    ],
+  }));
+
+  const glintStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: tiltY.value * 22 }],
+  }));
+
+  const progressStyle = useAnimatedStyle(() => ({
+    width: (barProgress.value * 100 + '%') as `${number}%`,
+  }));
+
+  return (
+    <View style={styles.cardWrap}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.metallicFrame,
+          {
+            backgroundColor: c.metal,
+            borderColor: pendingCount > 0 ? c.champagne : c.edge,
+          },
+          frameStyle,
+        ]}
+      >
+        <Animated.View style={[styles.topGlint, { backgroundColor: c.champagne }, glintStyle]} />
+        <View style={styles.grainWrap}>
+          {Array.from({ length: 14 }, (_, i) => (
+            <View key={i} style={[styles.grainLine, { backgroundColor: c.edge }]} />
+          ))}
+        </View>
+      </Animated.View>
+
+      <Row>
+        <View style={styles.headerLeft}>
+          <Label small>Pending to collect</Label>
+          <Amount hero value={pendingTotalPaise} />
+        </View>
+        <SplitCoin3D size={52} animate={pendingCount > 0} />
+      </Row>
+
+      {totalCount > 0 && (
+        <View style={{ gap: 6 }}>
+          <View style={[styles.track, { backgroundColor: c.canvas, borderColor: c.edge }]}>
+            <Animated.View
+              style={[styles.fill, { backgroundColor: c.champagne }, progressStyle]}
+            />
+          </View>
+          <Row>
+            <Label small>{`${settledCount} of ${totalCount} settled`}</Label>
+            <Label small tone="champagne">
+              {Math.round(ratio * 100)}%
+            </Label>
+          </Row>
+        </View>
+      )}
+
+      <Row>
+        <Label small>{`${pendingCount} pending`}</Label>
+        <AppButton label="New split" onPress={onNewSplit} />
+      </Row>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  cardWrap: {
+    padding: space.gutter,
+    gap: 12,
+  },
+  metallicFrame: {
+    position: 'absolute',
+    inset: 0,
+    overflow: 'hidden',
+    borderRadius: radius.card,
+    borderWidth: 1,
+  },
+  topGlint: {
+    height: 1.5,
+    width: '48%',
+    alignSelf: 'center',
+    opacity: 0.75,
+  },
+  grainWrap: {
+    position: 'absolute',
+    right: -24,
+    top: 0,
+    transform: [{ rotate: '-32deg' }],
+  },
+  grainLine: {
+    width: 190,
+    height: 1,
+    marginTop: 6,
+    opacity: 0.14,
+  },
+  headerLeft: {
+    flex: 1,
+    gap: 4,
+  },
+  track: {
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: '100%',
+  },
+});

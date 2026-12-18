@@ -1,11 +1,13 @@
 import { reminders, reminderHelp, reminderKey, setReminder } from '../src/services/reminders';
 import { useEffect, useState } from 'react';
-import { Alert, Keyboard } from 'react-native';
+import { Alert, Keyboard, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BottomSheet } from '../src/components/BottomSheet';
-import { AppButton, AppInput } from '../src/components/kit';
-import { Label, Choices, Problem } from '../src/components/ui';
+import { VaultShield3D } from '../src/components/SpendableVaultHero';
+import { AppButton, AppCard, AppInput } from '../src/components/kit';
+import { Label, Choices, Problem, Row } from '../src/components/ui';
 import { useLedger } from '../src/services/navigation';
+import { isAccountProtected } from '../src/services/spendable';
 import { view, paise } from '../src/services/summary';
 import { models } from '../src/services/model';
 
@@ -36,6 +38,8 @@ export default function Editor() {
   const [name, setName] = useState(a?.name ?? c?.name ?? bill?.title ?? goal?.title ?? '');
   const [amount, setAmount] = useState(old === undefined ? '' : String(old / 100));
   const [accountType, setType] = useState<string>(a?.type ?? 'bank');
+  const [isProtected, setIsProtected] = useState<boolean>(a ? isAccountProtected(a) : false);
+  const [manualShield, setManualShield] = useState<boolean>(!!a);
   const [day, setDay] = useState(String(bill?.dayOfMonth ?? 1));
   const [account, setAccount] = useState(bill?.accountId ?? s.active[0]?.id ?? '');
   const [category, setCategory] = useState(bill ? s.resolve(bill.categoryId) : '');
@@ -82,6 +86,7 @@ export default function Editor() {
                   sortOrder: a?.sortOrder ?? s.accounts.length,
                   accentTheme: a?.accentTheme ?? 'obsidian-matte',
                   isArchived: a?.isArchived ?? false,
+                  isProtected,
                 },
             id || undefined,
           );
@@ -213,11 +218,45 @@ export default function Editor() {
         />
       )}
       {kind === 'accounts' && (
-        <Choices
-          items={models.accounts.shape.type.options.map((k) => [k, k])}
-          value={accountType}
-          onChange={(v) => update(() => setType(v))}
-        />
+        <>
+          <Choices
+            items={models.accounts.shape.type.options.map((k) => [k, k])}
+            value={accountType}
+            onChange={(v) =>
+              update(() => {
+                setType(v);
+                if (!manualShield) {
+                  setIsProtected(v === 'emergency' || v === 'investment');
+                }
+              })
+            }
+          />
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <VaultShield3D size={34} active={isProtected} animate={false} />
+                <Label heading>Spendable shield</Label>
+              </View>
+            </Row>
+            <Choices
+              items={[
+                ['spendable', 'Spendable'],
+                ['protected', 'Protected'],
+              ]}
+              value={isProtected ? 'protected' : 'spendable'}
+              onChange={(v) =>
+                update(() => {
+                  setManualShield(true);
+                  setIsProtected(v === 'protected');
+                })
+              }
+            />
+            <Label small>
+              Protected accounts (like emergency funds or investments) stay out of your spendable
+              cash.
+            </Label>
+          </AppCard>
+        </>
       )}
       {kind !== 'categories' && (
         <AppInput
