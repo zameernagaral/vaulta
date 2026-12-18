@@ -16,7 +16,7 @@ service cloud.firestore {
       match /{kind}/{id} {
         function known() {
           return (kind == 'profile' && id == 'settings') ||
-            kind in ['accounts','categories','transactions','budgets','recurring','goals','ious'];
+            kind in ['accounts','categories','transactions','budgets','recurring','goals','ious','impulses'];
         }
         function validEntry(d) {
           return d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
@@ -41,6 +41,17 @@ service cloud.firestore {
             && ((d.status == 'pending' && d.settledAccountId == null && d.settledAt == null)
               || (d.status == 'settled' && d.settledAccountId is string && d.settledAccountId.size() > 0 && d.settledAt is string));
         }
+        function validImpulse(d) {
+          return d.title is string && d.title.size() >= 1 && d.title.size() <= 100
+            && d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
+            && d.note is string && d.note.size() <= 500
+            && (d.categoryId == null || (d.categoryId is string && d.categoryId.size() > 0))
+            && d.createdAt is string && d.expiresAt is string
+            && (d.deletedAt == null || (d.deletedAt is int && d.deletedAt > 0))
+            && ((d.status == 'cooling' && d.goalId == null && d.resolvedAt == null)
+              || (d.status == 'skipped' && d.goalId is string && d.goalId.size() > 0 && d.resolvedAt is string)
+              || (d.status == 'bought' && d.goalId == null && d.resolvedAt is string));
+        }
         function valid(d) {
           return d.revision is string && d.revision.size() > 0 && d.updatedAt is int &&
             ((kind == 'profile' && d.currency == 'INR' && d.schemaVersion == 1 && d.seededAt is int)
@@ -50,7 +61,8 @@ service cloud.firestore {
             || (kind == 'budgets' && id == d.monthKey + '_' + d.categoryId && d.limitPaise is int && d.limitPaise > 0)
             || (kind == 'goals' && d.title is string && d.targetPaise is int && d.targetPaise > 0 && d.savedPaise is int && d.savedPaise >= 0)
             || (kind == 'recurring' && d.title is string && d.amountPaise is int && d.amountPaise > 0 && d.dayOfMonth is int && d.dayOfMonth >= 1 && d.dayOfMonth <= 31)
-            || (kind == 'ious' && validIou(d)));
+            || (kind == 'ious' && validIou(d))
+            || (kind == 'impulses' && validImpulse(d)));
         }
         allow get: if owner() && known();
         allow list: if owner() && known() && request.query.limit <= 100;

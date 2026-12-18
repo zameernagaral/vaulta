@@ -1,6 +1,7 @@
 import { localDate, type Entry } from './model';
 import type { Cache } from './cache';
 import { summarizeCashback } from './cashback';
+import { summarizeImpulses } from './impulses';
 import { summarizeIous } from './ious';
 import { summarizeSpendable } from './spendable';
 import { budgetHealth } from './spending';
@@ -87,6 +88,7 @@ export function view(cache: Cache) {
       ? profile.streakCount
       : 0;
   const ious = summarizeIous(cache);
+  const impulses = summarizeImpulses(cache);
   const spendable = summarizeSpendable(accounts);
   return {
     accounts,
@@ -107,6 +109,7 @@ export function view(cache: Cache) {
     days,
     streak,
     ious,
+    impulses,
     spendable,
     cashback,
   };

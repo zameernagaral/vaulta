@@ -84,10 +84,16 @@ export function LedgerScreen({
           ) : (
             <>
               {name === 'Budgets' && (
-                <AppButton
-                  label="Bills and goals"
-                  onPress={() => router.push('/recurring-goals')}
-                />
+                <Row>
+                  <AppButton
+                    label="Bills and goals"
+                    onPress={() => router.push('/recurring-goals')}
+                  />
+                  <AppButton
+                    label="Impulse vault"
+                    onPress={() => router.push('/impulse-vault')}
+                  />
+                </Row>
               )}
               <LedgerRows name={name} />
             </>

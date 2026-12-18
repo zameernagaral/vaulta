@@ -1,5 +1,16 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { deltas, iouDeltas, key, localDate, models, month, validate, type Data, type Kind } from './model';
+import {
+  deltas,
+  impulseGoalDeltas,
+  iouDeltas,
+  key,
+  localDate,
+  models,
+  month,
+  validate,
+  type Data,
+  type Kind,
+} from './model';
 import type { Change } from './remote';
 
 type Row = { payload: string };
@@ -142,6 +153,20 @@ export class Cache {
           const a = this.get('accounts', account)?.data;
           if (!a || (a.isArchived && !next.deletedAt)) throw Error('Account unavailable');
           this.put('accounts', account, revision, { ...a, balance: a.balance + amount });
+        }
+      }
+      if (kind === 'impulses') {
+        const next = models.impulses.parse(parsed);
+        const goalDeltas = impulseGoalDeltas(old ? models.impulses.parse(old.data) : null, next);
+        for (const [goalId, amount] of goalDeltas) {
+          const g = this.get('goals', goalId)?.data;
+          if (amount > 0 && !g) throw Error('Savings jar unavailable');
+          if (g) {
+            this.put('goals', goalId, revision, {
+              ...g,
+              savedPaise: Math.max(0, g.savedPaise + amount),
+            });
+          }
         }
       }
       this.put(kind, id, revision, parsed);

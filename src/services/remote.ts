@@ -15,7 +15,18 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { deltas, iouDeltas, key, kinds, models, month, seeds, validate, type Kind } from './model';
+import {
+  deltas,
+  impulseGoalDeltas,
+  iouDeltas,
+  key,
+  kinds,
+  models,
+  month,
+  seeds,
+  validate,
+  type Kind,
+} from './model';
 
 export type Change = {
   kind: Kind;
@@ -197,6 +208,26 @@ export async function commit(db: Firestore, uid: string, change: Change) {
             ...stamp,
           }),
         );
+      }
+      writes.forEach((write) => write());
+    }
+    if (kind === 'impulses') {
+      const next = models.impulses.parse(value);
+      const { revision: rev, updatedAt, ...old } = before ?? {};
+      const goalDeltas = impulseGoalDeltas(before ? models.impulses.parse(old) : null, next);
+      const writes: Array<() => void> = [];
+      for (const [goalId, amount] of goalDeltas) {
+        const r = doc(root, 'goals', goalId);
+        const g = (await tx.get(r)).data();
+        if (amount > 0 && !g) throw Error('Savings jar unavailable');
+        if (g) {
+          writes.push(() =>
+            tx.update(r, {
+              savedPaise: models.goals.shape.savedPaise.parse(Math.max(0, g.savedPaise + amount)),
+              ...stamp,
+            }),
+          );
+        }
       }
       writes.forEach((write) => write());
     }
