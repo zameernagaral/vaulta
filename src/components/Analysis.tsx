@@ -6,6 +6,7 @@ import { useColors } from '../theme/tokens';
 import { localDate } from '../services/model';
 import { money, type Summary } from '../services/summary';
 import { AppButton, AppCard, EmptyState } from './kit';
+import { HeatmapCubeEmblem3D, HeatmapMiniGrid } from './NoSpendHeatmap';
 import { Choices, Amount, Label, Row } from './ui';
 
 const modes = [
@@ -161,6 +162,31 @@ export function Analysis({ s }: { s: Summary }) {
           ))}
         </AppCard>
       )}
+      <AppCard>
+        <Row>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            <HeatmapCubeEmblem3D
+              size={38}
+              noSpendRatePct={s.heatmap.noSpendRatePct}
+              animate={s.heatmap.elapsedDays > 0}
+            />
+            <View style={{ gap: 2, flex: 1 }}>
+              <Label heading>No-spend heatmap</Label>
+              <Label small>
+                {s.heatmap.elapsedDays > 0
+                  ? `${s.heatmap.noSpendCount} of ${s.heatmap.elapsedDays} days ₹0 · Best ${s.heatmap.bestNoSpendStreak}d`
+                  : 'Month has not started'}
+              </Label>
+            </View>
+          </View>
+          <AppButton
+            label="Open"
+            hintLabel="Open monthly no-spend day heatmap"
+            onPress={() => router.push('/no-spend-heatmap')}
+          />
+        </Row>
+        <HeatmapMiniGrid heatmap={s.heatmap} />
+      </AppCard>
     </>
   );
 }

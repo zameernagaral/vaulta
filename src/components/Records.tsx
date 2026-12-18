@@ -9,6 +9,7 @@ import { PaceBar, PaceGaugeEmblem3D, paceTone } from './BurnRatePace3D';
 import { CashbackLinkEmblem3D } from './CashbackVault3D';
 import { ImpulseVaultEmblem3D } from './ImpulseVault3D';
 import { SplitCoin3D } from './IouVaultHero';
+import { HeatmapCubeEmblem3D, HeatmapMiniGrid } from './NoSpendHeatmap';
 import { VaultShield3D } from './SpendableVaultHero';
 import { UpiPrism3D } from './UpiQuickFill3D';
 import { AppButton, AppCard, AppInput, EmptyState } from './kit';
@@ -246,6 +247,31 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
             {!s.limit && (
               <AppButton label="Set budget" onPress={() => router.navigate('/budgets')} />
             )}
+          </AppCard>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <HeatmapCubeEmblem3D
+                  size={38}
+                  noSpendRatePct={s.heatmap.noSpendRatePct}
+                  animate={s.heatmap.elapsedDays > 0}
+                />
+                <View style={{ gap: 2, flex: 1 }}>
+                  <Label heading>No-spend heatmap</Label>
+                  <Label small>
+                    {s.heatmap.elapsedDays > 0
+                      ? `${s.heatmap.noSpendCount} of ${s.heatmap.elapsedDays} days ₹0 · ${s.heatmap.currentNoSpendStreak}d streak`
+                      : 'Month has not started'}
+                  </Label>
+                </View>
+              </View>
+              <AppButton
+                label="Heatmap"
+                hintLabel="Open monthly no-spend day heatmap"
+                onPress={() => router.push('/no-spend-heatmap')}
+              />
+            </Row>
+            <HeatmapMiniGrid heatmap={s.heatmap} />
           </AppCard>
           <AppCard>
             <Row>
