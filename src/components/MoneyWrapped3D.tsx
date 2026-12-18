@@ -1,4 +1,4 @@
-import { type PropsWithChildren, useEffect, useId, useRef, useState } from 'react';
+import { memo, type PropsWithChildren, useEffect, useId, useRef, useState } from 'react';
 import {
   AppState,
   FlatList,
@@ -796,7 +796,7 @@ function ProgressSegment({
 }
 
 /** Minimalist 4-element Brushed Gold hero card: eyebrow, 3D model, metric, 2-line takeaway. */
-export function WrappedCardView({
+export const WrappedCardView = memo(function WrappedCardView({
   cardId,
   isActive,
   summary,
@@ -958,7 +958,7 @@ export function WrappedCardView({
       </Animated.View>
     </View>
   );
-}
+});
 
 /** Minimalist swipeable deck with a single primary thumb CTA and quiet back arrow. */
 export function WrappedCardDeck({

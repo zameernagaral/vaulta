@@ -61,7 +61,7 @@ export function Analysis({ s }: { s: Summary }) {
   let offset = 0;
   return (
     <>
-      <Choices wrap items={modes.map((m) => [m, m])} value={mode} onChange={setMode} />
+      <Choices items={modes.map((m) => [m, m])} value={mode} onChange={setMode} />
       {isExpenseMode && s.cashback.totalLinkedPaise > 0 && (
         <AppCard>
           <Row>

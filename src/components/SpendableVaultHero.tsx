@@ -264,23 +264,23 @@ export function SpendableVaultHero({
       <Row>
         <View style={styles.headerLeft}>
           <Label small>Spendable cash</Label>
-          <Amount hero value={spendableBalancePaise} />
+          <Amount hero align="left" value={spendableBalancePaise} />
         </View>
         <VaultShield3D size={56} active={protectedCount > 0} animate={protectedCount > 0} />
       </Row>
 
       <View style={{ gap: 6 }}>
-        <View style={[styles.track, { backgroundColor: c.champagne, borderColor: c.edge }]}>
+        <View style={[styles.track, { backgroundColor: c.raised, borderColor: c.edge }]}>
           <Animated.View
             style={[
               styles.spendableFill,
-              { backgroundColor: c.ink, borderRightColor: c.canvas },
+              { backgroundColor: c.champagne, borderRightColor: c.canvas },
               spendableBarStyle,
             ]}
           />
         </View>
         <Row>
-          <Label heading>Protected vault</Label>
+          <Label>Protected vault</Label>
           <Amount value={protectedBalancePaise} />
         </Row>
         <Row>
@@ -318,8 +318,7 @@ export function SpendableVaultHero({
 
       {protectedCount === 0 && (
         <Label small>
-          Tap Protect on any card below to keep emergency funds or investments out of spendable
-          cash.
+          Protect an account to hide it from spendable.
         </Label>
       )}
       {spendableCount === 0 && protectedCount > 0 && (

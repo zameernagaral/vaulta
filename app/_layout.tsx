@@ -8,10 +8,13 @@ import { useFirebaseSession } from '../src/services/session';
 
 import { ErrorBoundary, ScreenShell } from '../src/components/kit';
 import { config } from '../src/services/env';
+import { initMonitoring } from '../src/services/monitoring';
 import { AccessContext, useSession } from '../src/services/navigation';
 import { buildShortcutRoute, parseShortcutUrl } from '../src/services/shortcuts';
 import { extractSharedSnippetFromUrl } from '../src/services/upi';
 import { useColors } from '../src/theme/tokens';
+
+if (config.success) initMonitoring(config.data?.EXPO_PUBLIC_SENTRY_DSN);
 
 export default function Root() {
   if (!config.success) {

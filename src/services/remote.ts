@@ -25,6 +25,7 @@ import {
   month,
   seeds,
   validate,
+  type Data,
   type Kind,
 } from './model';
 
@@ -261,7 +262,7 @@ export async function collect<K extends Exclude<Kind, 'profile'>>(
   kind: K,
   period?: string,
 ) {
-  const result: { id: string; data: import('./model').Data<K> }[] = [];
+  const result: { id: string; data: Data<K> }[] = [];
   let cursor: QueryDocumentSnapshot | undefined;
   do {
     const q = query(

@@ -99,7 +99,6 @@ export default function ImpulseVaultScreen() {
       void scheduleImpulseReminder(
         ledger.cache.uid,
         created.id,
-        created.data.title,
         created.data.expiresAt,
         true,
       );

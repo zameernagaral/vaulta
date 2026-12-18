@@ -34,6 +34,24 @@ beforeEach(() => {
   cache.refresh(rows);
 });
 afterEach(() => db.closeSync());
+test('a failed v1 migration rolls back and can be retried without losing existing tables', () => {
+  const fresh = database();
+  try {
+    fresh.execSync('CREATE TABLE pending (existing TEXT)');
+    expect(() => new Cache(fresh, 'alice', period)).toThrow(/pending/);
+    expect(fresh.getFirstSync('PRAGMA user_version')).toEqual({ user_version: 0 });
+    expect(fresh.getAllSync("SELECT name FROM sqlite_master WHERE type='table'")).toEqual([
+      { name: 'pending' },
+    ]);
+    fresh.execSync('ALTER TABLE pending RENAME TO existing');
+    new Cache(fresh, 'alice', period);
+    expect(fresh.getFirstSync('PRAGMA user_version')).toEqual({ user_version: 1 });
+    expect(fresh.getFirstSync('PRAGMA foreign_keys')).toEqual({ foreign_keys: 1 });
+    expect(fresh.getFirstSync('PRAGMA integrity_check')).toEqual({ integrity_check: 'ok' });
+  } finally {
+    fresh.closeSync();
+  }
+});
 test('cache migration is repeatable, UID isolated, and wipe removes pending changes', () => {
   cache.save('transactions', 'a', parseExpense('180 snacks upi lite', cache), 'first');
   const again = new Cache(db, 'alice', period);

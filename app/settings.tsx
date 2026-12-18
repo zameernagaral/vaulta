@@ -110,7 +110,7 @@ export default function Settings() {
       <Label small>
         {checkin?.enabled
           ? `Scheduled for ${checkin.formattedTime} daily. Opens straight to Quick Entry.`
-          : 'One gentle 10 PM nudge to log today’s cash or UPI.'}
+          : 'Nightly reminder to log today’s spends.'}
       </Label>
       <AppButton
         label={checkin?.enabled ? `Check-in · ${checkin.formattedTime}` : 'Set up 10 PM check-in'}

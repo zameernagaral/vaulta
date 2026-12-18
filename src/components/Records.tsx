@@ -136,7 +136,7 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
     <FlatList
       data={s.records}
       keyExtractor={(r) => r.id}
-      contentContainerStyle={{ gap: 8, paddingBottom: 88 }}
+      contentContainerStyle={{ gap: 8, paddingTop: 16, paddingBottom: 88 }}
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
           {header}
@@ -188,7 +188,7 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
                   <Label small>
                     {s.checkin.enabled
                       ? `${s.checkin.nextFireLabel} · Log cash/UPI`
-                      : 'One gentle nightly nudge'}
+                      : 'Nightly reminder'}
                   </Label>
                 </View>
               </View>
@@ -439,15 +439,18 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
 }
 
 export function SearchResults() {
-  const ledger = useLedger(),
-    s = view(ledger.cache);
+  const { cache } = useLedger();
+  return <SearchFilters s={view(cache)} pending={cache.pendingIds()} />;
+}
+
+// Filter the current snapshot as the user types. Ledger updates still refresh the parent.
+function SearchFilters({ s, pending }: { s: Summary; pending: Set<string> }) {
   const [query, setQuery] = useState(''),
     [account, setAccount] = useState(''),
     [category, setCategory] = useState(''),
     [kind, setKind] = useState(''),
     [start, setStart] = useState(''),
     [end, setEnd] = useState('');
-  const pending = ledger.cache.pendingIds();
   const invalid =
     [start, end].some(
       (d) =>
@@ -457,6 +460,7 @@ export function SearchResults() {
           new Date(d).toISOString().slice(0, 10) !== d),
     ) ||
     (start && end && start > end);
+  const term = query.trim().toLowerCase();
   const rows = s.records.filter(({ data: t }) => {
     const date = localDate(new Date(t.occurredAt));
     return (
@@ -473,7 +477,7 @@ export function SearchResults() {
       ]
         .join(' ')
         .toLowerCase()
-        .includes(query.trim().toLowerCase())
+        .includes(term)
     );
   });
   return (

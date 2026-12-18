@@ -1,5 +1,5 @@
 import { Alert, Linking } from 'react-native';
-import { setReminder, reminderHelp } from '../src/services/reminders';
+import { scheduleImpulseReminder, setReminder, reminderHelp } from '../src/services/reminders';
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 5, NONE: 2 },
@@ -18,6 +18,16 @@ beforeEach(() => {
   api.getPermissionsAsync.mockResolvedValue({ status: 'undetermined', canAskAgain: true });
 });
 afterEach(() => jest.restoreAllMocks());
+
+test('lock screen reminder uses only generic copy', async () => {
+  api.getPermissionsAsync.mockResolvedValue({ granted: true });
+  await scheduleImpulseReminder('alice', 'purchase', '2027-01-01T00:00:00Z');
+  expect(api.scheduleNotificationAsync.mock.calls[0][0].content).toEqual({
+    title: '48h cool-down complete',
+    body: 'Open Vaulta to review your decision.',
+    data: { screen: 'impulse-vault', uid: 'alice' },
+  });
+});
 
 test('only opt-in can request permission and schedules the bill on the monthly channel', async () => {
   await expect(setReminder('a', 'rent', 4, true)).rejects.toThrow();

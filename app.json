@@ -15,6 +15,7 @@
       "expo-sqlite",
       "expo-sharing",
       "expo-notifications",
+      "./plugins/withAndroidTarget",
       "./plugins/withAndroidAppShortcuts",
       [
         "expo-splash-screen",
@@ -31,10 +32,18 @@
     ],
     "android": {
       "package": "com.zameerabdulkalamnagaral.vaulta",
+      "versionCode": 1,
+      "allowBackup": false,
       "permissions": [
         "android.permission.VIBRATE"
       ],
       "blockedPermissions": [
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_EXACT_ALARM",
+        "com.google.android.gms.permission.AD_ID",
+        "com.google.android.c2dm.permission.RECEIVE",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",

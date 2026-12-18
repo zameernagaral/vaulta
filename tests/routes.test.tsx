@@ -1,15 +1,19 @@
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { Alert } from 'react-native';
 
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
 let mockAccess = 'signedOut';
 const mockSetTheme = jest.fn();
+const mockErase = jest.fn(async () => {});
+const mockPending = jest.fn(() => new Set<string>());
 const mockSave = jest.fn();
 const mockData = require('../src/services/model').seeds(1);
 
 jest.mock('../src/services/session', () => ({
   useFirebaseSession: () => ({
     access: mockAccess,
+    erase: mockErase,
     theme: 'automatic',
     unlock: jest.fn(async () => {}),
     ledger:
@@ -21,7 +25,7 @@ jest.mock('../src/services/session', () => ({
             cache: {
               uid: 'alice',
               period: '2026-12',
-              pendingIds: () => new Set(),
+              pendingIds: mockPending,
               ready: true,
               list: (kind: string) => mockData.filter((r: { kind: string }) => r.kind === kind),
             },
@@ -102,6 +106,35 @@ test('closing a cold settings deep link opens Records', async () => {
   await renderRouter('app', { initialUrl: '/settings' });
   await fireEvent.press(await screen.findByText('Close'));
   expect(await screen.findByText('No entries')).toBeTruthy();
+});
+
+test('search typing filters the current snapshot without rescanning the SQLite queue', async () => {
+  mockAccess = 'active';
+  await renderRouter('app', { initialUrl: '/search' });
+  const input = await screen.findByLabelText('Search 2026-12');
+  mockPending.mockClear();
+  await fireEvent.changeText(input, 'tea');
+  expect(screen.getByDisplayValue('tea')).toBeTruthy();
+  expect(mockPending).not.toHaveBeenCalled();
+});
+
+test('Settings calls erase only after explicit destructive confirmation', async () => {
+  mockAccess = 'active';
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    await renderRouter('app', { initialUrl: '/settings' });
+    await fireEvent.press(await screen.findByText('Delete account'));
+    await fireEvent.changeText(screen.getByLabelText('Current password'), 'demo');
+    await fireEvent.press(screen.getByText('Review deletion'));
+    expect(mockErase).not.toHaveBeenCalled();
+    const confirm = alert.mock.calls.at(-1)?.[2]?.find((button) => button.style === 'destructive');
+    await act(async () => {
+      await confirm?.onPress?.();
+    });
+    expect(mockErase).toHaveBeenCalledWith('demo');
+  } finally {
+    alert.mockRestore();
+  }
 });
 
 test('a rejected local save keeps the draft and skips coin feedback until retry', async () => {

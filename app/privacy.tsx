@@ -1,5 +1,6 @@
 import { BottomSheet } from '../src/components/BottomSheet';
 import { Label } from '../src/components/ui';
+import { config } from '../src/services/env';
 
 export default function Privacy() {
   return (
@@ -16,9 +17,21 @@ export default function Privacy() {
         fingerprint.
       </Label>
       <Label>
-        Card tilt uses motion readings on this device. Optional local reminders show a general bill
-        message without amounts or names. You can stop each reminder in Bills and goals.
+        Card tilt uses motion readings on this device. Local reminders can appear on the lock
+        screen. Manage them in Android notification settings.
       </Label>
+      <Label>
+        Quick Entry and UPI Quick-Fill can read clipboard text to suggest a payment. Vaulta
+        processes shared and copied text on this phone. Entries you save sync to Firestore
+        and can include names, UPI IDs and notes.
+      </Label>
+      {config.success && config.data?.EXPO_PUBLIC_SENTRY_DSN && (
+        <Label>
+          This build sends JavaScript error reports to Sentry for troubleshooting. Reports
+          include the app version, time and code locations. Vaulta removes messages, account
+          details and ledger content before sending.
+        </Label>
+      )}
       <Label heading>Sharing and deletion</Label>
       <Label>
         Vaulta does not read SMS or use ads or tracking tools. You choose where exported files go.

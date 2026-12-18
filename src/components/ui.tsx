@@ -30,7 +30,15 @@ export function Label({
     </Text>
   );
 }
-export function Amount({ value, hero = false }: { value: number; hero?: boolean }) {
+export function Amount({
+  value,
+  hero = false,
+  align = 'right',
+}: {
+  value: number;
+  hero?: boolean;
+  align?: 'left' | 'right';
+}) {
   const formatted = money(value);
   return (
     <Text
@@ -38,7 +46,7 @@ export function Amount({ value, hero = false }: { value: number; hero?: boolean 
       style={[
         hero ? type.amount : type.body,
         type.numeric,
-        { color: useColors().ink, flexShrink: 1 },
+        { color: useColors().ink, flexShrink: 1, textAlign: align },
       ]}
     >
       {formatted.replaceAll(',', ',\u200b')}
