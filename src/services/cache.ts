@@ -190,6 +190,10 @@ export class Cache {
     const other = new Cache(this.db, this.uid, period);
     return other.ready ? other.list('budgets') : null;
   }
+  transactionsFor(period: string) {
+    const other = new Cache(this.db, this.uid, period);
+    return other.ready ? other.list('transactions') : null;
+  }
   next() {
     const row = this.db.getFirstSync<Row & { seq: number }>(
       'SELECT seq,payload FROM pending WHERE uid=? ORDER BY seq LIMIT 1',

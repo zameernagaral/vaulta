@@ -7,6 +7,7 @@ import { localDate } from '../services/model';
 import { money, type Summary } from '../services/summary';
 import { AppButton, AppCard, EmptyState } from './kit';
 import { HeatmapCubeEmblem3D, HeatmapMiniGrid } from './NoSpendHeatmap';
+import { WrappedDeckEmblem3D } from './MoneyWrapped3D';
 import { Choices, Amount, Label, Row } from './ui';
 
 const modes = [
@@ -186,6 +187,26 @@ export function Analysis({ s }: { s: Summary }) {
           />
         </Row>
         <HeatmapMiniGrid heatmap={s.heatmap} />
+      </AppCard>
+      <AppCard>
+        <Row>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            <WrappedDeckEmblem3D size={38} animate />
+            <View style={{ gap: 2, flex: 1 }}>
+              <Label heading>Monthly Wrapped</Label>
+              <Label small>
+                {s.wrapped.topCategory
+                  ? `Top: ${s.wrapped.topCategory.name} · ${s.wrapped.noSpendStreak.bestDays}d ₹0 streak`
+                  : '4-card monthly recap'}
+              </Label>
+            </View>
+          </View>
+          <AppButton
+            label="Open"
+            hintLabel="Open Monthly Money Wrapped recap"
+            onPress={() => router.push('/money-wrapped')}
+          />
+        </Row>
       </AppCard>
     </>
   );

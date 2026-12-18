@@ -54,6 +54,16 @@ export class Ledger {
     const rows = await collect(this.db, this.cache.uid, 'budgets', period);
     return rows.map((r) => r.data);
   }
+  async monthTransactions(period: string) {
+    const valid = month.parse(period);
+    if (valid === this.cache.period && this.cache.ready) {
+      return this.cache.list('transactions').map((r) => ({ id: r.id, data: r.data }));
+    }
+    const local = this.cache.transactionsFor(valid);
+    if (local) return local.map((r) => ({ id: r.id, data: r.data }));
+    if (!this.online || this.blocked) throw Error('Reconnect');
+    return collect(this.db, this.cache.uid, 'transactions', valid);
+  }
   async backup(csv: boolean) {
     const ready = () => this.online && !this.blocked && !this.cache.next() && this.cache.ready;
     if (!ready()) throw Error('Sync first');

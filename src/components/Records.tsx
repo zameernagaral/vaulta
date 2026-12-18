@@ -13,6 +13,8 @@ import { SplitCoin3D } from './IouVaultHero';
 import { HeatmapCubeEmblem3D, HeatmapMiniGrid } from './NoSpendHeatmap';
 import { VaultShield3D } from './SpendableVaultHero';
 import { UpiPrism3D } from './UpiQuickFill3D';
+import { WrappedDeckEmblem3D } from './MoneyWrapped3D';
+import { defaultWrappedPeriod, formatMonthLabel, isFirstOfMonth } from '../services/wrapped';
 import { AppButton, AppCard, AppInput, EmptyState } from './kit';
 import { Amount, Choices, Label, Row, Totals } from './ui';
 import { type, useColors } from '../theme/tokens';
@@ -138,6 +140,24 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
           {header}
+          {isFirstOfMonth() && (
+            <AppCard>
+              <Row>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                  <WrappedDeckEmblem3D size={36} animate />
+                  <View style={{ gap: 2, flexShrink: 1 }}>
+                    <Label heading>Money Wrapped ready</Label>
+                    <Label small>{`${formatMonthLabel(defaultWrappedPeriod(s.period))} recap`}</Label>
+                  </View>
+                </View>
+                <AppButton
+                  label="Open"
+                  hintLabel="Open Monthly Money Wrapped recap"
+                  onPress={() => router.push('/money-wrapped')}
+                />
+              </Row>
+            </AppCard>
+          )}
           <Totals income={s.income} expense={s.expense} total={s.income - s.expense} />
           <AppCard>
             <Row>
