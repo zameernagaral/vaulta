@@ -1,13 +1,16 @@
 import { memo, useState } from 'react';
-import { Alert, FlatList, Pressable, View } from 'react-native';
+import { Alert, FlatList, Pressable, Text, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { router } from 'expo-router';
 import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
 import { money, view, type Summary } from '../services/summary';
+import { SplitCoin3D } from './IouVaultHero';
+import { VaultShield3D } from './SpendableVaultHero';
+import { UpiPrism3D } from './UpiQuickFill3D';
 import { AppButton, AppCard, AppInput, EmptyState } from './kit';
-import { Choices, Label, Row, Totals } from './ui';
-import { useColors } from '../theme/tokens';
+import { Amount, Choices, Label, Row, Totals } from './ui';
+import { type, useColors } from '../theme/tokens';
 
 const EntryRow = memo(function EntryRow({
   s,
@@ -85,7 +88,8 @@ const EntryRow = memo(function EntryRow({
 });
 
 export function RecordsFeed({ header }: { header: React.ReactElement }) {
-  const l = useLedger(),
+  const c = useColors(),
+    l = useLedger(),
     s = view(l.cache),
     pending = l.cache.pendingIds();
   const today = localDate(),
@@ -99,6 +103,69 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
         <View style={{ gap: 12 }}>
           {header}
           <Totals income={s.income} expense={s.expense} total={s.income - s.expense} />
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <UpiPrism3D size={36} active animate />
+                <View style={{ gap: 2, flexShrink: 1 }}>
+                  <Label heading>UPI Quick-Fill</Label>
+                  <Label small>Paste GPay, PhonePe or bank text</Label>
+                </View>
+              </View>
+              <AppButton
+                label="Paste UPI"
+                hintLabel="Fill transaction from copied UPI snippet"
+                onPress={() => router.push('/upi-quick-fill')}
+              />
+            </Row>
+          </AppCard>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <VaultShield3D
+                  size={36}
+                  active={s.spendable.protectedCount > 0}
+                  animate={s.spendable.protectedCount > 0}
+                />
+                <Label heading>Spendable cash</Label>
+              </View>
+              <Amount value={s.spendable.spendableBalancePaise} />
+            </Row>
+            {s.spendable.netWorthPaise > 0 && s.spendable.protectedCount > 0 && (
+              <View
+                style={{
+                  height: 6,
+                  borderRadius: 3,
+                  overflow: 'hidden',
+                  backgroundColor: c.champagne,
+                  borderWidth: 1,
+                  borderColor: c.edge,
+                }}
+              >
+                <View
+                  style={{
+                    height: '100%',
+                    width: `${Math.max(0, Math.min(100, Math.round((s.spendable.spendableBalancePaise / s.spendable.netWorthPaise) * 100)))}%`,
+                    backgroundColor: c.ink,
+                    borderRightWidth: 2,
+                    borderRightColor: c.canvas,
+                  }}
+                />
+              </View>
+            )}
+            <Row>
+              <Label small>
+                {s.spendable.protectedCount > 0
+                  ? `${s.spendable.protectedCount} protected (${money(s.spendable.protectedBalancePaise)}) excluded`
+                  : 'All active accounts included'}
+              </Label>
+              <AppButton
+                label="Shields"
+                hintLabel="Manage account shields"
+                onPress={() => router.navigate('/accounts')}
+              />
+            </Row>
+          </AppCard>
           <AppCard>
             <Row>
               <Label tone="champagne">
@@ -115,6 +182,51 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
             {!s.limit && (
               <AppButton label="Set budget" onPress={() => router.navigate('/budgets')} />
             )}
+          </AppCard>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <SplitCoin3D size={36} animate={s.ious.pending.length > 0} />
+                <Label heading>Who owes me</Label>
+              </View>
+              {s.ious.pendingTotalPaise > 0 ? (
+                <Label tone="champagne">{money(s.ious.pendingTotalPaise)}</Label>
+              ) : (
+                <Label small>All square</Label>
+              )}
+            </Row>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                {s.ious.pending.slice(0, 3).map((item) => (
+                  <View
+                    key={item.id}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 14,
+                      backgroundColor: c.raised,
+                      borderWidth: 1,
+                      borderColor: c.champagne,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text style={[type.tab, { color: c.champagne }]}>
+                      {(item.data.person.trim()[0] ?? '?').toUpperCase()}
+                    </Text>
+                  </View>
+                ))}
+                {s.ious.pending.length > 3 && (
+                  <Label small>{`+${s.ious.pending.length - 3}`}</Label>
+                )}
+                <Label small>
+                  {s.ious.pending.length
+                    ? `${s.ious.pending.length} pending`
+                    : 'Split a bill to track IOUs'}
+                </Label>
+              </View>
+              <AppButton label="View IOUs" onPress={() => router.push('/ious')} />
+            </Row>
           </AppCard>
         </View>
       }

@@ -15,7 +15,7 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { deltas, key, kinds, models, month, seeds, validate, type Kind } from './model';
+import { deltas, iouDeltas, key, kinds, models, month, seeds, validate, type Kind } from './model';
 
 export type Change = {
   kind: Kind;
@@ -179,6 +179,24 @@ export async function commit(db: Firestore, uid: string, change: Change) {
             }),
           );
         }
+      }
+      writes.forEach((write) => write());
+    }
+    if (kind === 'ious') {
+      const next = models.ious.parse(value);
+      const { revision: rev, updatedAt, ...old } = before ?? {};
+      const balances = iouDeltas(before ? models.ious.parse(old) : null, next);
+      const writes: Array<() => void> = [];
+      for (const [account, amount] of balances) {
+        const r = doc(root, 'accounts', account);
+        const a = (await tx.get(r)).data();
+        if (!a || (a.isArchived && !next.deletedAt)) throw Error('Account unavailable');
+        writes.push(() =>
+          tx.update(r, {
+            balance: models.accounts.shape.balance.parse(a.balance + amount),
+            ...stamp,
+          }),
+        );
       }
       writes.forEach((write) => write());
     }

@@ -70,6 +70,8 @@ test('quick entry expands and accepts an expense', async () => {
   expect(screen.getByDisplayValue('180 snacks upi lite')).toBeTruthy();
   expect(await screen.findByText(/Snacks & Tea · UPI Lite/)).toBeTruthy();
   await fireEvent.press(screen.getByText('✓ Save'));
+  expect(screen.getByText('Saved')).toBeTruthy();
+  expect(screen.queryByText('✓ Save')).toBeNull();
   expect(mockSave).toHaveBeenCalledWith(
     'transactions',
     expect.objectContaining({
@@ -100,4 +102,20 @@ test('closing a cold settings deep link opens Records', async () => {
   await renderRouter('app', { initialUrl: '/settings' });
   await fireEvent.press(await screen.findByText('Close'));
   expect(await screen.findByText('No entries')).toBeTruthy();
+});
+
+test('a rejected local save keeps the draft and skips coin feedback until retry', async () => {
+  mockAccess = 'active';
+  mockSave.mockImplementationOnce(() => {
+    throw Error('Local write failed');
+  });
+  await renderRouter('app');
+  await fireEvent.press(await screen.findByLabelText('Add transaction'));
+  await fireEvent.changeText(await screen.findByLabelText('Expense'), '180 snacks upi lite');
+  await fireEvent.press(screen.getByText('✓ Save'));
+  expect(screen.getByText(/Could not save/)).toBeTruthy();
+  expect(screen.queryByText('Saved')).toBeNull();
+  expect(screen.getByDisplayValue('180 snacks upi lite')).toBeTruthy();
+  await fireEvent.press(screen.getByText('✓ Save'));
+  expect(screen.getByText('Saved')).toBeTruthy();
 });

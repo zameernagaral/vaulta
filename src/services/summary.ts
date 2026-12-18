@@ -1,5 +1,7 @@
 import { localDate, type Entry } from './model';
 import type { Cache } from './cache';
+import { summarizeIous } from './ious';
+import { summarizeSpendable } from './spendable';
 import { budgetHealth } from './spending';
 
 const inr = new Intl.NumberFormat('en-IN', {
@@ -81,6 +83,8 @@ export function view(cache: Cache) {
     profile?.lastLogDate && Date.parse(today) - Date.parse(profile.lastLogDate) <= 86400000
       ? profile.streakCount
       : 0;
+  const ious = summarizeIous(cache);
+  const spendable = summarizeSpendable(accounts);
   return {
     accounts,
     active: accounts.filter((a) => !a.data.isArchived),
@@ -99,6 +103,8 @@ export function view(cache: Cache) {
     period,
     days,
     streak,
+    ious,
+    spendable,
   };
 }
 export type Summary = ReturnType<typeof view>;

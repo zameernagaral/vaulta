@@ -16,7 +16,7 @@ service cloud.firestore {
       match /{kind}/{id} {
         function known() {
           return (kind == 'profile' && id == 'settings') ||
-            kind in ['accounts','categories','transactions','budgets','recurring','goals'];
+            kind in ['accounts','categories','transactions','budgets','recurring','goals','ious'];
         }
         function validEntry(d) {
           return d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
@@ -26,15 +26,30 @@ service cloud.firestore {
             && ((d.type == 'transfer' && d.toAccountId is string && d.toAccountId != d.accountId && d.categoryId == null)
               || (d.type in ['income','expense'] && d.categoryId is string && d.toAccountId == null));
         }
+        function validIou(d) {
+          return d.person is string && d.person.size() >= 1 && d.person.size() <= 100
+            && d.note is string && d.note.size() <= 500
+            && d.totalPaise is int && d.totalPaise > 0 && d.totalPaise <= 9007199254740991
+            && d.mySharePaise is int && d.mySharePaise >= 0 && d.mySharePaise <= d.totalPaise
+            && d.owedPaise is int && d.owedPaise > 0 && d.mySharePaise + d.owedPaise <= d.totalPaise
+            && d.accountId is string && d.accountId.size() > 0
+            && d.categoryId is string && d.categoryId.size() > 0
+            && (d.transactionId == null || d.transactionId is string)
+            && d.createdAt is string
+            && (d.deletedAt == null || (d.deletedAt is int && d.deletedAt > 0))
+            && ((d.status == 'pending' && d.settledAccountId == null && d.settledAt == null)
+              || (d.status == 'settled' && d.settledAccountId is string && d.settledAccountId.size() > 0 && d.settledAt is string));
+        }
         function valid(d) {
           return d.revision is string && d.revision.size() > 0 && d.updatedAt is int &&
             ((kind == 'profile' && d.currency == 'INR' && d.schemaVersion == 1 && d.seededAt is int)
-            || (kind == 'accounts' && d.name is string && d.balance is int && d.openingBalance is int && d.isArchived is bool)
+            || (kind == 'accounts' && d.name is string && d.balance is int && d.openingBalance is int && d.isArchived is bool && (!('isProtected' in d) || d.isProtected is bool))
             || (kind == 'categories' && d.kind in ['income','expense'] && d.name is string && d.usageCount is int)
             || (kind == 'transactions' && validEntry(d))
             || (kind == 'budgets' && id == d.monthKey + '_' + d.categoryId && d.limitPaise is int && d.limitPaise > 0)
             || (kind == 'goals' && d.title is string && d.targetPaise is int && d.targetPaise > 0 && d.savedPaise is int && d.savedPaise >= 0)
-            || (kind == 'recurring' && d.title is string && d.amountPaise is int && d.amountPaise > 0 && d.dayOfMonth is int && d.dayOfMonth >= 1 && d.dayOfMonth <= 31));
+            || (kind == 'recurring' && d.title is string && d.amountPaise is int && d.amountPaise > 0 && d.dayOfMonth is int && d.dayOfMonth >= 1 && d.dayOfMonth <= 31)
+            || (kind == 'ious' && validIou(d)));
         }
         allow get: if owner() && known();
         allow list: if owner() && known() && request.query.limit <= 100;

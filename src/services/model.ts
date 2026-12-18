@@ -42,6 +42,7 @@ export const models = {
     accentTheme: label,
     sortOrder: money,
     isArchived: z.boolean(),
+    isProtected: z.boolean().optional(),
   }),
   categories: z.strictObject({
     name: label,
@@ -72,10 +73,34 @@ export const models = {
     color: label,
     icon: label,
   }),
+  ious: z
+    .strictObject({
+      person: label,
+      note: z.string().max(500),
+      totalPaise: money.positive(),
+      mySharePaise: money,
+      owedPaise: money.positive(),
+      accountId: key,
+      categoryId: key,
+      transactionId: key.nullable(),
+      status: z.enum(['pending', 'settled']),
+      settledAccountId: key.nullable(),
+      settledAt: z.iso.datetime().nullable(),
+      createdAt: z.iso.datetime(),
+      deletedAt: z.int().positive().nullable(),
+    })
+    .refine(
+      (i) =>
+        i.mySharePaise + i.owedPaise <= i.totalPaise &&
+        (i.status === 'pending'
+          ? !i.settledAccountId && !i.settledAt
+          : !!i.settledAccountId && !!i.settledAt),
+    ),
 };
 export type Kind = keyof typeof models;
 export type Data<K extends Kind> = z.infer<(typeof models)[K]>;
 export type Entry = Data<'transactions'>;
+export type Iou = Data<'ious'>;
 export const kinds = Object.keys(models) as Kind[];
 export function validate<K extends Kind>(kind: K, id: string, value: unknown): Data<K> {
   key.parse(id);
@@ -141,6 +166,7 @@ export function seeds(now: number) {
         openingBalance: 0,
         balance: 0,
         isArchived: false,
+        isProtected: type === 'emergency' || type === 'investment',
       }),
     })),
     ...categories.map((name, i) => ({
@@ -179,4 +205,24 @@ export function deltas(old: Entry | null, next: Entry | null) {
     if (t.categoryId) usage.set(t.categoryId, (usage.get(t.categoryId) ?? 0) + sign);
   }
   return { balances, usage };
+}
+
+export function iouDeltas(old: Iou | null, next: Iou | null) {
+  const balances = new Map<string, number>();
+  const add = (accountId: string, delta: number) =>
+    balances.set(accountId, (balances.get(accountId) ?? 0) + delta);
+  for (const [i, sign] of [
+    [old, -1],
+    [next, 1],
+  ] as const) {
+    if (!i || i.deletedAt) continue;
+    add(i.accountId, -i.owedPaise * sign);
+    if (i.status === 'settled' && i.settledAccountId) {
+      add(i.settledAccountId, i.owedPaise * sign);
+    }
+  }
+  for (const [accountId, delta] of balances) {
+    if (delta === 0) balances.delete(accountId);
+  }
+  return balances;
 }

@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { deltas, key, localDate, models, month, validate, type Data, type Kind } from './model';
+import { deltas, iouDeltas, key, localDate, models, month, validate, type Data, type Kind } from './model';
 import type { Change } from './remote';
 
 type Row = { payload: string };
@@ -133,6 +133,15 @@ export class Cache {
           if (!c || (next.categoryId === category && next.type !== c.kind))
             throw Error('Invalid category');
           this.put('categories', category, revision, { ...c, usageCount: c.usageCount + amount });
+        }
+      }
+      if (kind === 'ious') {
+        const next = models.ious.parse(parsed);
+        const balances = iouDeltas(old ? models.ious.parse(old.data) : null, next);
+        for (const [account, amount] of balances) {
+          const a = this.get('accounts', account)?.data;
+          if (!a || (a.isArchived && !next.deletedAt)) throw Error('Account unavailable');
+          this.put('accounts', account, revision, { ...a, balance: a.balance + amount });
         }
       }
       this.put(kind, id, revision, parsed);
