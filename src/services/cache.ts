@@ -23,7 +23,7 @@ export class Cache {
   ) {
     key.parse(uid);
     month.parse(period);
-    db.execSync('PRAGMA secure_delete=ON');
+    db.execSync('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON');
     const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version')!.user_version;
     if (version > 1) throw Error('Newer cache version');
     if (version === 0)

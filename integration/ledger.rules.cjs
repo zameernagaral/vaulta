@@ -9,6 +9,7 @@ const {
   writeBatch,
 } = require('firebase/firestore');
 const { seed, commit, page, readMonth, wipeCloud } = require('../src/services/remote');
+const { kinds } = require('../src/services/model');
 let env, alice, bob, guest;
 const uid = 'alice';
 const period = '2026-12';
@@ -61,6 +62,32 @@ test('cross-user and anonymous access, arbitrary paths and unbounded scans are d
       updatedAt: 1,
     }),
   );
+});
+test('deletion covers every ledger collection and only the recently authenticated owner can start it', async () => {
+  const collections = kinds.filter((kind) => kind !== 'profile');
+  const stale = env.authenticatedContext(uid, { auth_time: Math.floor(Date.now() / 1000) - 600 }).firestore();
+  for (const db of [stale, guest, bob]) {
+    await assertFails(setDoc(doc(db, 'users/alice'), { deleting: true }));
+  }
+  // Even legacy rows that no longer parse must be removed.
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const batch = writeBatch(db);
+    for (const kind of collections) batch.set(doc(db, 'users', uid, kind, 'legacy'), { legacy: true });
+    await batch.commit();
+  });
+  for (const kind of collections) {
+    await assertFails(getDoc(doc(bob, 'users', uid, kind, 'legacy')));
+    await assertFails(page(bob, uid, kind, period));
+  }
+  await wipeCloud(alice, uid);
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const kind of kinds) {
+      expect((await getDocs(collection(db, 'users', uid, kind))).empty).toBe(true);
+    }
+    expect((await getDoc(doc(db, 'users', uid))).exists()).toBe(false);
+  });
 });
 test('seed, repeat commit, edit, transfer, soft delete and stale version', async () => {
   await commit(alice, uid, change);

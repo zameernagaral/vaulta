@@ -38,7 +38,7 @@ flowchart LR
 ```
 
 ## Security & Quota Guardrails (`₹0` Spark Plan)
-- **Zero private secrets in APK:** Only `EXPO_PUBLIC_FIREBASE_*` client keys validated via Zod at startup (fail loudly if missing).
+- **Public configuration** — Expo checks supplied values before bundling. Zod requires six Firebase web fields at startup. An optional public `EXPO_PUBLIC_SENTRY_DSN` enables filtered JavaScript error reports. Never supply private credentials.
 - **Firestore Rules:** `match /users/{userId}/{document=**} { allow read, write: if request.auth != null && request.auth.uid == userId; }` — default deny everywhere else.
 - **Spark Quota Protection:** Cache monthly aggregates in client state; query transactions bounded by `monthKey` (`YYYY-MM`) index; avoid unbounded collection listeners.
 
@@ -74,7 +74,7 @@ flowchart LR
 
 - Auth uses SecureStore persistence. SQLite holds ledger data and pending changes scoped by UID. Signing out preserves pending changes. Only the authenticated UID can read its ledger through the app.
 - Cache version 1 stores a month of records per loaded month plus shared catalogs. The client reads pages of 50 with document ID as the tie-breaker. Synchronization runs on sign-in, reconnect, foreground, save or Retry. A revision conflict retains local edits and stops the queue for reconciliation.
-- Settings → Delete account requires a connection, current password and confirmation. The client locks Firestore writes, deletes the six collections in batches of 100, removes profile/settings and the lock, clears this device’s cache, then deletes the Firebase Auth user. These services cannot commit atomically. Retry interrupted deletion in Settings. Other offline devices cannot be remotely cleared by this client.
+- Settings → Delete account requires a connection, current password and confirmation. The client locks Firestore writes, deletes all eight non-profile collections in batches of 100, removes profile/settings and the lock, clears this device’s cache, then deletes the Firebase Auth user. These services cannot commit atomically. Retry interrupted deletion in Settings. Other offline devices cannot be remotely cleared by this client.
 
 
 ## Mobile behavior
@@ -82,4 +82,4 @@ flowchart LR
 - The five tabs share a selected month. Analysis excludes transfers from spending and income. Account Analysis shows net movement including both sides of transfers. Spending Leaks ranks the three largest expense categories.
 - Device lock is a local SecureStore preference. Android handles verification and device credential fallback. Local bill reminders are opt-in per device. Sign-out clears scheduled reminders.
 - A recurring payment updates the bill and its deterministic monthly transaction together. Category deletion keeps a redirect so cached history and limits can be grouped under the replacement. JSON preserves the original IDs and redirects.
-- Export requires a connection and a drained write queue. CSV contains non-deleted transactions in paise. JSON includes all months and the seven ledger collections. Neither includes Firebase session credentials.
+- Export requires a connection and a drained write queue. CSV contains non-deleted transactions in paise. JSON includes all months and all nine ledger collections, including IOUs and impulses. Neither includes Firebase session credentials.

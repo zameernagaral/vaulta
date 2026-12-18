@@ -104,7 +104,6 @@ export const impulseReminderKey = (uid: string, id: string) =>
 export async function scheduleImpulseReminder(
   uid: string,
   id: string,
-  title: string,
   expiresAtIso: string,
   ask = false,
 ): Promise<boolean> {
@@ -123,7 +122,7 @@ export async function scheduleImpulseReminder(
       identifier: impulseReminderKey(uid, id),
       content: {
         title: '48h cool-down complete',
-        body: `Still want ${title}? Tap Skipped It to boost your savings jar.`,
+        body: 'Open Vaulta to review your decision.',
         data: { screen: 'impulse-vault', uid },
       },
       trigger: {

@@ -45,7 +45,16 @@ function Budgets({ s }: { s: Summary }) {
       {s.limit ? (
         <AppCard>
           <Row>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                flexGrow: 1,
+                flexBasis: 160,
+                minWidth: 160,
+              }}
+            >
               {s.burnRate.overall && (
                 <PaceGaugeEmblem3D
                   size={44}
@@ -55,7 +64,7 @@ function Budgets({ s }: { s: Summary }) {
                   animate
                 />
               )}
-              <Label small>Spent / Total budget</Label>
+              <Label small>Month budget</Label>
             </View>
             <AppButton
               label="Pace details"

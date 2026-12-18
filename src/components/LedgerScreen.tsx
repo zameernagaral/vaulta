@@ -22,29 +22,32 @@ export function LedgerScreen({
   const header = (
     <View style={{ gap: 8 }}>
       {name !== 'Categories' && (
-        <Row>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <AppButton
-            label="‹"
-            hintLabel="Previous month"
+            label="Previous month"
             onPress={() => ledger.selectMonth(shift(period, -1))}
+            icon={<SymbolView name={{ android: 'chevron_left' }} tintColor={c.ink} />}
           />
-          <Label>
-            {new Date(period + '-01T12:00:00').toLocaleDateString('en-IN', {
-              month: 'long',
-              year: 'numeric',
-            })}
-          </Label>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Label>
+              {new Date(period + '-01T12:00:00').toLocaleDateString('en-IN', {
+                month: 'long',
+                year: 'numeric',
+              })}
+            </Label>
+            {status === 'Syncing…' && <Label small>{status}</Label>}
+          </View>
           <AppButton
-            label="›"
-            hintLabel="Next month"
+            label="Next month"
             onPress={() => ledger.selectMonth(shift(period, 1))}
+            icon={<SymbolView name={{ android: 'chevron_right' }} tintColor={c.ink} />}
           />
-        </Row>
+        </View>
       )}
-      {!!status && (
+      {!!status && status !== 'Syncing…' && (
         <Row>
           <Label small>{status}</Label>
-          {status !== 'Syncing…' && <AppButton label="Retry" onPress={() => void ledger.sync()} />}
+          <AppButton label="Retry" onPress={() => void ledger.sync()} />
         </Row>
       )}
     </View>
@@ -84,7 +87,11 @@ export function LedgerScreen({
           ) : (
             <>
               {name === 'Budgets' && (
-                <Row>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}
+                >
                   <AppButton
                     label="Bills and goals"
                     onPress={() => router.push('/recurring-goals')}
@@ -93,15 +100,12 @@ export function LedgerScreen({
                     label="Impulse vault"
                     onPress={() => router.push('/impulse-vault')}
                   />
-                  <AppButton
-                    label="Burn rate"
-                    onPress={() => router.push('/burn-rate')}
-                  />
+                  <AppButton label="Burn rate" onPress={() => router.push('/burn-rate')} />
                   <AppButton
                     label="Savings jars"
                     onPress={() => router.push('/liquid-jars')}
                   />
-                </Row>
+                </ScrollView>
               )}
               <LedgerRows name={name} />
             </>

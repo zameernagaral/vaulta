@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
+import { reportError } from '../services/monitoring';
 import { palettes, radius, space, type, useColors } from '../theme/tokens';
 
 export function ScreenShell({
@@ -177,6 +178,9 @@ export function EmptyState({
 
 export class ErrorBoundary extends Component<PropsWithChildren> {
   state = { failed: false };
+  componentDidCatch(error: Error) {
+    reportError(error);
+  }
   static getDerivedStateFromError() {
     return { failed: true };
   }

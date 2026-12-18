@@ -51,3 +51,25 @@ test('Expo config rejects unrecognized public variables before bundling', () => 
     delete process.env.EXPO_PUBLIC_PRIVATE_KEY;
   }
 });
+
+test.each([
+  ['EXPO_PUBLIC_FIREBASE_API_KEY', 'service_role'],
+  ['EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET', 'eyJheader.payload.signature'],
+  ['EXPO_PUBLIC_SENTRY_DSN', 'https://key:secret@host/1'],
+  ['EXPO_PUBLIC_PROJECT_ROOT', 'unexpected'],
+])('Expo rejects unsafe %s without printing the value', (name, value) => {
+  const build = require('../app.config.js');
+  const prior = process.env[name];
+  process.env[name] = value;
+  try {
+    expect(() => build({ config: {} })).toThrow(new Error('Invalid public environment variable: ' + name));
+  } finally {
+    if (prior === undefined) delete process.env[name];
+    else process.env[name] = prior;
+  }
+});
+
+test('accepts a public Sentry DSN', () => {
+  const dsn = 'https://' + 'a'.repeat(32) + '@o1.ingest.sentry.io/1';
+  expect(publicEnv.safeParse({ ...valid, EXPO_PUBLIC_SENTRY_DSN: dsn }).success).toBe(true);
+});

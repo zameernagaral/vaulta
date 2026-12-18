@@ -11,13 +11,20 @@ import { summarizeSpendable } from './spendable';
 import { budgetHealth } from './spending';
 import { summarizeWrapped } from './wrapped';
 
-const inr = new Intl.NumberFormat('en-IN', {
+const inrWhole = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
   minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+const inrPaise = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-export const money = (value: number) => inr.format(value / 100);
+export const money = (value: number) =>
+  (Number.isInteger(value / 100) ? inrWhole : inrPaise).format(value / 100);
 export function paise(input: string) {
   const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(input.trim());
   if (!m) return NaN;
