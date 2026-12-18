@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
 import { BottomSheet } from '../src/components/BottomSheet';
+import { LiquidJarCapsule3D, useLiquidGyroTilt } from '../src/components/LiquidJars3D';
 import { AppCard, AppButton, EmptyState } from '../src/components/kit';
-import { Amount, Label, Progress, Problem, Row, editor } from '../src/components/ui';
+import { Amount, Label, Problem, Row, editor } from '../src/components/ui';
+import { buildLiquidJarItem } from '../src/services/liquidJars';
 import { useLedger } from '../src/services/navigation';
 import { view } from '../src/services/summary';
 import { reminders, reminderHelp, reminderKey, setReminder } from '../src/services/reminders';
@@ -10,6 +13,7 @@ export default function RecurringGoals() {
   const ledger = useLedger(),
     cache = ledger.cache,
     s = view(cache);
+  const { liquidTiltDeg, capsuleX, capsuleY } = useLiquidGyroTilt(true);
   const bills = cache.list('recurring'),
     goals = cache.list('goals');
   const [updating, setUpdating] = useState(false);
@@ -96,7 +100,10 @@ export default function RecurringGoals() {
       })}
       <Row>
         <Label heading>Savings jars</Label>
-        <AppButton label="Create goal" onPress={() => editor('goals')} />
+        <Row>
+          <AppButton label="Open 3D jars" onPress={() => router.push('/liquid-jars')} />
+          <AppButton label="Create goal" onPress={() => editor('goals')} />
+        </Row>
       </Row>
       {!goals.length && (
         <EmptyState
@@ -104,18 +111,28 @@ export default function RecurringGoals() {
           message="Create a target for your emergency fund."
         />
       )}
-      {goals.map(({ id, data: g }) => (
-        <AppCard key={id}>
-          <Label heading>{g.title}</Label>
-          <Row>
-            <Progress jar value={g.savedPaise} cap={g.targetPaise} />
-            <Amount value={g.savedPaise} />
-            <Label small>of</Label>
-            <Amount value={g.targetPaise} />
-          </Row>
-          <AppButton label="Edit or contribute" onPress={() => editor('goals', id)} />
-        </AppCard>
-      ))}
+      {goals.map(({ id, data: g }) => {
+        const jar = buildLiquidJarItem(id, g);
+        return (
+          <AppCard key={id}>
+            <Label heading>{g.title}</Label>
+            <Row>
+              <LiquidJarCapsule3D
+                size="compact"
+                item={jar}
+                liquidTiltDeg={liquidTiltDeg}
+                capsuleX={capsuleX}
+                capsuleY={capsuleY}
+              />
+              <Amount value={g.savedPaise} />
+              <Label small>of</Label>
+              <Amount value={g.targetPaise} />
+            </Row>
+            <Label small>{`${jar.percent}% · ${jar.statusLabel}`}</Label>
+            <AppButton label="Edit or contribute" onPress={() => editor('goals', id)} />
+          </AppCard>
+        );
+      })}
     </BottomSheet>
   );
 }
