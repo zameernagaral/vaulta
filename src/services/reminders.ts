@@ -1,11 +1,16 @@
 import * as Notifications from 'expo-notifications';
 
+import {
+  CHECKIN_NOTIFICATION_BODY,
+  CHECKIN_NOTIFICATION_TITLE,
+  parseCheckinTime,
+} from './checkin';
 import { showDeviceSettings } from './deviceSettings';
 
 Notifications.setNotificationHandler({
   handleNotification: async ({ request }) => {
     const screen = request.content.data?.screen;
-    const allow = screen === 'bills' || screen === 'impulse-vault';
+    const allow = screen === 'bills' || screen === 'impulse-vault' || screen === 'quick-add';
     return {
       shouldShowBanner: allow,
       shouldShowList: allow,
@@ -73,7 +78,14 @@ export async function clearReminders(uid: string) {
   const impulseKeys = all
     .filter((n) => n.identifier.startsWith(impulseChannelId + '-' + uid + '-'))
     .map((n) => n.identifier);
-  await Promise.all([...keys, ...impulseKeys].map((key) => Notifications.cancelScheduledNotificationAsync(key)));
+  const checkinKeys = all
+    .filter((n) => n.identifier === checkinReminderKey(uid))
+    .map((n) => n.identifier);
+  await Promise.all(
+    [...keys, ...impulseKeys, ...checkinKeys].map((key) =>
+      Notifications.cancelScheduledNotificationAsync(key),
+    ),
+  );
 }
 
 const impulseChannelId = 'vaulta-impulse';
@@ -125,4 +137,62 @@ export async function cancelImpulseReminder(uid: string, id: string) {
   } catch {
     // Ignore cancellation failures when notification was never scheduled or already fired.
   }
+}
+
+const checkinChannelId = 'vaulta-checkin';
+export const checkinReminderKey = (uid: string) => checkinChannelId + '-' + uid;
+
+export function checkinReminderHelp(error: unknown) {
+  showDeviceSettings(
+    error instanceof NotificationsBlocked
+      ? 'To receive the 10 PM check-in, allow notifications and enable Daily check-in in Notifications. Return to Vaulta and try again.'
+      : 'Vaulta could not update the daily check-in. Check Notifications in app settings, then try again.',
+  );
+}
+
+/** Schedule or cancel the gentle nightly check-in notification that opens Quick Entry. */
+export async function setCheckinReminder(
+  uid: string,
+  time: string | null,
+  ask = false,
+): Promise<boolean> {
+  const identifier = checkinReminderKey(uid);
+  const parsed = parseCheckinTime(time);
+  if (!parsed) {
+    await Notifications.cancelScheduledNotificationAsync(identifier);
+    return false;
+  }
+  const channel = await Notifications.setNotificationChannelAsync(checkinChannelId, {
+    name: 'Daily check-in',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+  if (channel?.importance === Notifications.AndroidImportance.NONE) {
+    throw new NotificationsBlocked();
+  }
+  let permission = await Notifications.getPermissionsAsync();
+  if (ask && permission.status === 'undetermined' && permission.canAskAgain) {
+    permission = await Notifications.requestPermissionsAsync();
+  }
+  if (!permission.granted) throw new NotificationsBlocked();
+  await Notifications.scheduleNotificationAsync({
+    identifier,
+    content: {
+      title: CHECKIN_NOTIFICATION_TITLE,
+      body: CHECKIN_NOTIFICATION_BODY,
+      data: { screen: 'quick-add', source: 'checkin', uid },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      channelId: checkinChannelId,
+      hour: parsed.hour,
+      minute: parsed.minute,
+    },
+  });
+  return true;
+}
+
+export async function getCheckinReminder(uid: string): Promise<boolean> {
+  return (await Notifications.getAllScheduledNotificationsAsync()).some(
+    (n) => n.identifier === checkinReminderKey(uid),
+  );
 }

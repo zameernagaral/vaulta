@@ -3,7 +3,7 @@ import { lockHelp } from '../src/services/deviceSettings';
 import { exportLedger, SharingUnavailable } from '../src/services/export';
 import { Choices, Label, Row } from '../src/components/ui';
 import { view } from '../src/services/summary';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Pressable, Text } from 'react-native';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { AppButton, AppInput, EmptyState } from '../src/components/kit';
@@ -13,6 +13,8 @@ import { router, usePreventRemove } from 'expo-router';
 
 export default function Settings() {
   const { ledger, signOut, erase, toggleLock, lockEnabled, theme } = useSession();
+  const summary = useMemo(() => (ledger ? view(ledger.cache) : null), [ledger]);
+  const checkin = summary?.checkin;
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -104,6 +106,17 @@ export default function Settings() {
           }
         }}
       />
+      <Label heading>Daily check-in</Label>
+      <Label small>
+        {checkin?.enabled
+          ? `Scheduled for ${checkin.formattedTime} daily. Opens straight to Quick Entry.`
+          : 'One gentle 10 PM nudge to log today’s cash or UPI.'}
+      </Label>
+      <AppButton
+        label={checkin?.enabled ? `Check-in · ${checkin.formattedTime}` : 'Set up 10 PM check-in'}
+        disabled={busy}
+        onPress={() => router.push('/daily-checkin')}
+      />
       <Label heading>Export all months</Label>
       <Label small>
         CSV includes transactions. JSON includes your full ledger. Only share with a trusted
@@ -132,7 +145,7 @@ export default function Settings() {
         </Text>
       </Pressable>
       <Label small>
-        Signing out keeps offline changes on this phone and clears bill reminders.
+        Signing out keeps offline changes on this phone and clears scheduled reminders.
       </Label>
       <Row>
         <AppButton label="Sign out" disabled={busy} onPress={() => run(false)} />

@@ -1,10 +1,9 @@
 import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
-import { router } from 'expo-router';
+import { router, Stack, useRootNavigationState } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Skeleton } from '../src/components/ui';
-import { Stack } from 'expo-router';
 import { useFirebaseSession } from '../src/services/session';
 
 import { ErrorBoundary, ScreenShell } from '../src/components/kit';
@@ -31,27 +30,35 @@ export default function Root() {
 
 function SessionRoutes() {
   const session = useFirebaseSession();
+  const navReady = !!useRootNavigationState()?.key;
   const response = Notifications.useLastNotificationResponse();
   const incomingUrl = Linking.useURL();
   const handledUrl = useRef<string | null>(null);
   useEffect(() => {
     const data = response?.notification?.request?.content?.data;
-    if (session?.access !== 'active' || data?.uid !== session.ledger?.cache.uid) return;
-    if (data?.screen === 'bills') {
+    if (!navReady || session?.access !== 'active' || data?.uid !== session.ledger?.cache.uid) return;
+    const target =
+      data?.screen === 'bills'
+        ? '/recurring-goals'
+        : data?.screen === 'impulse-vault'
+          ? '/impulse-vault'
+          : data?.screen === 'quick-add'
+            ? { pathname: '/quick-add' as const, params: { source: 'checkin' } }
+            : null;
+    if (!target) return;
+    const timer = setTimeout(() => {
       Notifications.clearLastNotificationResponse();
-      router.push('/recurring-goals');
-    } else if (data?.screen === 'impulse-vault') {
-      Notifications.clearLastNotificationResponse();
-      router.push('/impulse-vault');
-    }
-  }, [response, session?.access, session?.ledger]);
+      router.push(target);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [navReady, response, session?.access, session?.ledger]);
   useEffect(() => {
-    if (session?.access !== 'active' || !incomingUrl || handledUrl.current === incomingUrl) return;
+    if (!navReady || session?.access !== 'active' || !incomingUrl || handledUrl.current === incomingUrl) return;
     const snippet = extractSharedSnippetFromUrl(incomingUrl);
     if (!snippet) return;
     handledUrl.current = incomingUrl;
     router.push({ pathname: '/upi-quick-fill', params: { text: snippet } });
-  }, [incomingUrl, session?.access]);
+  }, [navReady, incomingUrl, session?.access]);
   if (!session)
     return (
       <ScreenShell>
@@ -80,7 +87,7 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
+        {['quick-add', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}

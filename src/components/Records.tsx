@@ -7,6 +7,7 @@ import { localDate } from '../services/model';
 import { money, view, type Summary } from '../services/summary';
 import { PaceBar, PaceGaugeEmblem3D, paceTone } from './BurnRatePace3D';
 import { CashbackLinkEmblem3D } from './CashbackVault3D';
+import { CheckinBellEmblem3D } from './DailyCheckin3D';
 import { ImpulseVaultEmblem3D } from './ImpulseVault3D';
 import { SplitCoin3D } from './IouVaultHero';
 import { HeatmapCubeEmblem3D, HeatmapMiniGrid } from './NoSpendHeatmap';
@@ -151,6 +152,30 @@ export function RecordsFeed({ header }: { header: React.ReactElement }) {
                 label="Paste UPI"
                 hintLabel="Fill transaction from copied UPI snippet"
                 onPress={() => router.push('/upi-quick-fill')}
+              />
+            </Row>
+          </AppCard>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <CheckinBellEmblem3D
+                  size={36}
+                  active={s.checkin.enabled}
+                  animate={s.checkin.enabled}
+                />
+                <View style={{ gap: 2, flexShrink: 1 }}>
+                  <Label heading>10 PM Check-In</Label>
+                  <Label small>
+                    {s.checkin.enabled
+                      ? `${s.checkin.nextFireLabel} · Log cash/UPI`
+                      : 'One gentle nightly nudge'}
+                  </Label>
+                </View>
+              </View>
+              <AppButton
+                label="Check-in"
+                hintLabel="Configure 10 PM daily check-in reminder"
+                onPress={() => router.push('/daily-checkin')}
               />
             </Row>
           </AppCard>

@@ -11,6 +11,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { CashbackCardTransition, CashbackLinkEmblem3D } from '../src/components/CashbackVault3D';
 import { CoinLanding } from '../src/components/CoinLanding';
 import { BottomSheet } from '../src/components/BottomSheet';
+import { CheckinBellEmblem3D, CheckinSectionTransition } from '../src/components/DailyCheckin3D';
 import { UpiBannerEntrance, UpiPrism3D } from '../src/components/UpiQuickFill3D';
 import { AppButton, AppCard, AppInput } from '../src/components/kit';
 import { Choices, Label, Problem, Row } from '../src/components/ui';
@@ -27,12 +28,13 @@ import { parseUpiSnippet, type UpiSuggestion } from '../src/services/upi';
 export default function QuickAdd() {
   const c = useColors();
   const ledger = useLedger();
-  const { id, from, split, snippet, upiType, upiAmount, upiNote, upiCategory, upiAccount } =
+  const { id, from, split, snippet, source, upiType, upiAmount, upiNote, upiCategory, upiAccount } =
     useLocalSearchParams<{
       id?: string;
       from?: string;
       split?: string;
       snippet?: string;
+      source?: string;
       upiType?: string;
       upiAmount?: string;
       upiNote?: string;
@@ -79,6 +81,7 @@ export default function QuickAdd() {
   );
   const [note, setNote] = useState(old?.note ?? (upiNote || initialUpi?.note || ''));
   const [clipSuggestion, setClipSuggestion] = useState<UpiSuggestion | null>(null);
+  const [showCheckinBanner, setShowCheckinBanner] = useState(source === 'checkin' && !old);
   const [draft, setDraft] = useState('');
   const [date, setDate] = useState(
     old ? localDate(new Date(old.occurredAt)) : s.current ? localDate() : s.period + '-01',
@@ -276,6 +279,26 @@ export default function QuickAdd() {
         )
       }
     >
+      {showCheckinBanner && (
+        <CheckinSectionTransition index={0}>
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <CheckinBellEmblem3D size={38} active animate />
+                <View style={{ gap: 2, flexShrink: 1 }}>
+                  <Label tone="champagne">10-second check-in</Label>
+                  <Label small>
+                    {s.checkin.loggedToday
+                      ? `Log today's cash/UPI · ${s.checkin.todayCount} logged today`
+                      : "Log today's cash/UPI · Nothing logged yet today"}
+                  </Label>
+                </View>
+              </View>
+              <AppButton label="Dismiss" onPress={() => setShowCheckinBanner(false)} />
+            </Row>
+          </AppCard>
+        </CheckinSectionTransition>
+      )}
       {!old && clipSuggestion && (
         <UpiBannerEntrance>
           <AppCard>
