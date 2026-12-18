@@ -4,7 +4,12 @@ const value = z
   .string()
   .min(1)
   .regex(/^\S+$/)
-  .refine((s) => !/changeme|your[-_]|example|placeholder|dummy|^<|private.key/i.test(s));
+  .refine(
+    (s) =>
+      !/changeme|your[-_]|example|placeholder|replace[-_]?me|dummy|^test$|^0+$|^<|private.key/i.test(
+        s,
+      ),
+  );
 export const publicEnv = z.strictObject({
   EXPO_PUBLIC_FIREBASE_API_KEY: value.regex(/^AIza[\w-]{35}$/),
   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: value.regex(/^[\w.-]+\.[a-z]+$/i),

@@ -4,72 +4,179 @@ export const key = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 export const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const label = z.string().trim().min(1).max(100);
 const money = z.int().nonnegative();
-const entry = z.strictObject({
-  type: z.enum(['expense','income','transfer']), amountPaise: money.positive(),
-  accountId: key, toAccountId: key.nullable(), categoryId: key.nullable(),
-  note: z.string().max(500), occurredAt: z.iso.datetime(), monthKey: month,
-  recurringId: key.nullable(), deletedAt: z.int().positive().nullable(),
-}).refine(t => t.type === 'transfer'
-  ? !!t.toAccountId && t.toAccountId !== t.accountId && !t.categoryId
-  : !!t.categoryId && !t.toAccountId);
+const entry = z
+  .strictObject({
+    type: z.enum(['expense', 'income', 'transfer']),
+    amountPaise: money.positive(),
+    accountId: key,
+    toAccountId: key.nullable(),
+    categoryId: key.nullable(),
+    note: z.string().max(500),
+    occurredAt: z.iso.datetime(),
+    monthKey: month,
+    recurringId: key.nullable(),
+    deletedAt: z.int().positive().nullable(),
+  })
+  .refine((t) =>
+    t.type === 'transfer'
+      ? !!t.toAccountId && t.toAccountId !== t.accountId && !t.categoryId
+      : !!t.categoryId && !t.toAccountId,
+  );
 
 export const models = {
-  profile: z.strictObject({currency:z.literal('INR'),theme:z.enum(['automatic','dark','light']),
-    biometricLock:z.boolean(), dailyReminderTime:z.string().nullable(), streakCount:money,
-    lastLogDate:z.iso.date().nullable(),seededAt:z.int().positive(),schemaVersion:z.literal(1)}),
-  accounts:z.strictObject({name:label,type:z.enum(['bank','cash','wallet','emergency','investment']),
-    openingBalance:z.int(), balance:z.int(), accentTheme:label, sortOrder:money,isArchived:z.boolean()}),
-  categories:z.strictObject({name:label,kind:z.enum(['income','expense']),icon:label,color:label,usageCount:money,isSystem:z.boolean()}),
-  transactions:entry,
-  budgets:z.strictObject({monthKey:month,categoryId:key,limitPaise:money.positive()}),
-  recurring:z.strictObject({title:label,type:z.enum(['income','expense']),amountPaise:money.positive(),
-    accountId:key,categoryId:key, dayOfMonth:z.int().min(1).max(31),lastPaidMonth:month.nullable(),isActive:z.boolean()}),
-  goals:z.strictObject({title:label,targetPaise:money.positive(),savedPaise:money,targetDate:z.iso.date().nullable(),color:label,icon:label}),
+  profile: z.strictObject({
+    currency: z.literal('INR'),
+    theme: z.enum(['automatic', 'dark', 'light']),
+    biometricLock: z.boolean(),
+    dailyReminderTime: z.string().nullable(),
+    streakCount: money,
+    lastLogDate: z.iso.date().nullable(),
+    seededAt: z.int().positive(),
+    schemaVersion: z.literal(1),
+  }),
+  accounts: z.strictObject({
+    name: label,
+    type: z.enum(['bank', 'cash', 'wallet', 'emergency', 'investment']),
+    openingBalance: z.int(),
+    balance: z.int(),
+    accentTheme: label,
+    sortOrder: money,
+    isArchived: z.boolean(),
+  }),
+  categories: z.strictObject({
+    name: label,
+    kind: z.enum(['income', 'expense']),
+    icon: label,
+    color: label,
+    usageCount: money,
+    isSystem: z.boolean(),
+    redirect: key.optional(),
+  }),
+  transactions: entry,
+  budgets: z.strictObject({ monthKey: month, categoryId: key, limitPaise: money.positive() }),
+  recurring: z.strictObject({
+    title: label,
+    type: z.enum(['income', 'expense']),
+    amountPaise: money.positive(),
+    accountId: key,
+    categoryId: key,
+    dayOfMonth: z.int().min(1).max(31),
+    lastPaidMonth: month.nullable(),
+    isActive: z.boolean(),
+  }),
+  goals: z.strictObject({
+    title: label,
+    targetPaise: money.positive(),
+    savedPaise: money,
+    targetDate: z.iso.date().nullable(),
+    color: label,
+    icon: label,
+  }),
 };
 export type Kind = keyof typeof models;
 export type Data<K extends Kind> = z.infer<(typeof models)[K]>;
 export type Entry = Data<'transactions'>;
 export const kinds = Object.keys(models) as Kind[];
-export function validate<K extends Kind>(kind:K,id:string,value:unknown):Data<K> {
+export function validate<K extends Kind>(kind: K, id: string, value: unknown): Data<K> {
   key.parse(id);
   const data = models[kind].parse(value);
   if (kind === 'profile' && id !== 'settings') throw Error('Invalid profile');
-  if ('limitPaise' in data && id !== data.monthKey+'_'+data.categoryId) throw Error('Invalid budget key');
+  if ('limitPaise' in data && id !== data.monthKey + '_' + data.categoryId)
+    throw Error('Invalid budget key');
   return data as Data<K>;
 }
 
-export function seeds(now:number) {
+export function seeds(now: number) {
   const accounts = [
-    ['Cash','cash','obsidian-matte'],['Savings','bank','brushed-gold'],['UPI Lite','wallet','slate-titanium'],
-    ['Amazon Pay','wallet','carbon-amber'],['Payzapp Wallet','wallet','cobalt-steel'],
-    ['Indian Bank EF','emergency','emerald-vault'],['Investment','investment','graphite-platinum'],
+    ['Cash', 'cash', 'obsidian-matte'],
+    ['Savings', 'bank', 'brushed-gold'],
+    ['UPI Lite', 'wallet', 'slate-titanium'],
+    ['Amazon Pay', 'wallet', 'carbon-amber'],
+    ['Payzapp Wallet', 'wallet', 'cobalt-steel'],
+    ['Indian Bank EF', 'emergency', 'emerald-vault'],
+    ['Investment', 'investment', 'graphite-platinum'],
   ];
-  const categories = ['Food & Dining','Snacks & Tea','Groceries','Transport & Fuel','Bills & Recharge',
-    'Shopping','Health & Pharmacy','Entertainment','Subscriptions','Travel','Gifts & Family','Other Expense',
-    'Salary','Freelance','Refund & Cashback','Dividends & Interest','Other Income'];
+  const categories = [
+    'Food & Dining',
+    'Snacks & Tea',
+    'Groceries',
+    'Transport & Fuel',
+    'Bills & Recharge',
+    'Shopping',
+    'Health & Pharmacy',
+    'Entertainment',
+    'Subscriptions',
+    'Travel',
+    'Gifts & Family',
+    'Other Expense',
+    'Salary',
+    'Freelance',
+    'Refund & Cashback',
+    'Dividends & Interest',
+    'Other Income',
+  ];
   return [
-    {kind:'profile', id:'settings',data:models.profile.parse({currency:'INR',theme:'automatic',biometricLock:false,
-      dailyReminderTime:null,streakCount:0,lastLogDate:null,seededAt:now,schemaVersion:1})},
-    ...accounts.map(([name,type,accentTheme],sortOrder)=>({kind:'accounts',id:'account_'+sortOrder,
-      data:models.accounts.parse({name,type,accentTheme,sortOrder,openingBalance:0,balance:0,isArchived:false})})),
-    ...categories.map((name,i)=>({kind:'categories',id:'category_'+i,
-      data:models.categories.parse({name,kind:i<12?'expense':'income',icon:'sell',color:'metal',usageCount:0,isSystem:true})})),
+    {
+      kind: 'profile',
+      id: 'settings',
+      data: models.profile.parse({
+        currency: 'INR',
+        theme: 'automatic',
+        biometricLock: false,
+        dailyReminderTime: null,
+        streakCount: 0,
+        lastLogDate: null,
+        seededAt: now,
+        schemaVersion: 1,
+      }),
+    },
+    ...accounts.map(([name, type, accentTheme], sortOrder) => ({
+      kind: 'accounts' as const,
+      id: 'account_' + sortOrder,
+      data: models.accounts.parse({
+        name,
+        type,
+        accentTheme,
+        sortOrder,
+        openingBalance: 0,
+        balance: 0,
+        isArchived: false,
+      }),
+    })),
+    ...categories.map((name, i) => ({
+      kind: 'categories' as const,
+      id: 'category_' + i,
+      data: models.categories.parse({
+        name,
+        kind: i < 12 ? 'expense' : 'income',
+        icon: 'sell',
+        color: 'metal',
+        usageCount: 0,
+        isSystem: true,
+      }),
+    })),
   ] as const;
 }
 
 export function localDate(date = new Date()) {
-  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-export function deltas(old:Entry|null,next:Entry|null) {
-  const balances = new Map<string,number>();
-  const usage = new Map<string,number>();
-  for (const [t,sign] of [[old,-1],[next,1]] as const) {
+export function deltas(old: Entry | null, next: Entry | null) {
+  const balances = new Map<string, number>();
+  const usage = new Map<string, number>();
+  for (const [t, sign] of [
+    [old, -1],
+    [next, 1],
+  ] as const) {
     if (!t || t.deletedAt) continue;
-    const amount = t.amountPaise*sign;
-    balances.set(t.accountId,(balances.get(t.accountId)??0)+(t.type==='income'?amount:-amount));
-    if(t.toAccountId) balances.set(t.toAccountId,(balances.get(t.toAccountId)??0)+amount);
-    if(t.categoryId) usage.set(t.categoryId,(usage.get(t.categoryId)??0)+sign);
+    const amount = t.amountPaise * sign;
+    balances.set(
+      t.accountId,
+      (balances.get(t.accountId) ?? 0) + (t.type === 'income' ? amount : -amount),
+    );
+    if (t.toAccountId) balances.set(t.toAccountId, (balances.get(t.toAccountId) ?? 0) + amount);
+    if (t.categoryId) usage.set(t.categoryId, (usage.get(t.categoryId) ?? 0) + sign);
   }
-  return {balances,usage};
+  return { balances, usage };
 }

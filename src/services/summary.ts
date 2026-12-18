@@ -1,0 +1,65 @@
+import {localDate, type Entry} from './model';
+import type {Cache} from './cache';
+import {budgetHealth} from './spending';
+
+const inr=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2});
+export const money=(value:number)=>inr.format(value/100);
+export function paise(input:string){
+ const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(input.trim());
+ if(!m)return NaN;
+ const result=Number(m[1])*100+Number((m[2]??'').padEnd(2,'0'));
+ return Number.isSafeInteger(result)?result:NaN;
+}
+export function shift(period:string,by:number){
+ const [year,m]=period.split('-').map(Number);
+ return localDate(new Date(year,m-1+by,1)).slice(0,7);
+}
+export function view(cache:Cache){
+ const period=cache.period;
+ const [year,m]=period.split('-').map(Number);
+ const days=new Date(year,m,0).getDate();
+ const today=localDate();
+ const current=period===today.slice(0,7);
+ const accounts=cache.list('accounts').sort((a,b)=>a.data.sortOrder-b.data.sortOrder);
+ const raw=cache.list('categories');
+ const redirects=new Map(raw.map(c=>[c.id,c.data.redirect]));
+ function resolve(id:string){
+   for(let n=0;n<raw.length;n++){
+     const target=redirects.get(id);
+     if(!target)break;
+     id=target;
+   }
+   return id;
+ }
+ const categories=raw.filter(c=>!c.data.redirect).map(c=>({...c,data:{...c.data,usageCount:raw.reduce((s,r)=>s+(resolve(r.id)===c.id?r.data.usageCount:0),0)}})).sort((a,b)=>b.data.usageCount-a.data.usageCount);
+ const category=(id:string|null)=>categories.find(c=>c.id===resolve(id??''))?.data.name??'Transfer';
+ const account=(id:string|null)=>accounts.find(a=>a.id===id)?.data.name??'Archived';
+ const records=cache.list('transactions').filter(r=>!r.data.deletedAt).sort((a,b)=>b.data.occurredAt.localeCompare(a.data.occurredAt));
+ const limits=new Map<string,number>(),spent=new Map<string,number>();
+ let income=0,expense=0,limit=0;
+ for(const {data:b} of cache.list('budgets')){
+   const id=resolve(b.categoryId);
+   limits.set(id,(limits.get(id)??0)+b.limitPaise);
+   limit+=b.limitPaise;
+ }
+ for(const {data:t} of records){
+   if(t.type==='income')income+=t.amountPaise;
+   if(t.type==='expense'){
+    expense+=t.amountPaise;
+    const id=resolve(t.categoryId!);
+    spent.set(id,(spent.get(id)??0)+t.amountPaise);
+   }
+ }
+ const safe=budgetHealth(limit,expense,current?days-Number(today.slice(-2))+1:days).safeToday;
+ const profile=cache.list('profile')[0]?.data;
+ const streak=profile?.lastLogDate && Date.parse(today)-Date.parse(profile.lastLogDate)<=86400000?profile.streakCount:0;
+ return {accounts,active:accounts.filter(a=>!a.data.isArchived),categories,category,account,records,spent,limits,expense,income,limit,safe,resolve,current,period,days,streak};
+}
+export type Summary=ReturnType<typeof view>;
+export function crossesLimit(s:Summary,t:Entry,old?:Entry){
+ if(t.type!=='expense'||!t.categoryId)return false;
+ const id=s.resolve(t.categoryId);
+ const cap=s.limits.get(id),before=s.spent.get(id)??0;
+ const removed=old?.categoryId&&s.resolve(old.categoryId)===id?old.amountPaise:0;
+ return !!cap && before<cap && before-removed+t.amountPaise>=cap;
+}

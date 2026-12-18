@@ -28,3 +28,26 @@ test('rejects unknown fields and private DSNs', () => {
     publicEnv.safeParse({ ...valid, EXPO_PUBLIC_SENTRY_DSN: 'https://key:secret@host/1' }).success,
   ).toBe(false);
 });
+
+test('Expo config accepts the project root injected by Metro', () => {
+  const build = require('../app.config.js');
+  const previous = process.env.EXPO_PUBLIC_PROJECT_ROOT;
+  process.env.EXPO_PUBLIC_PROJECT_ROOT = process.cwd();
+  try {
+    const config = { name: 'Vaulta' };
+    expect(build({ config })).toBe(config);
+  } finally {
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_PROJECT_ROOT;
+    else process.env.EXPO_PUBLIC_PROJECT_ROOT = previous;
+  }
+});
+
+test('Expo config rejects unrecognized public variables before bundling', () => {
+  const build = require('../app.config.js');
+  process.env.EXPO_PUBLIC_PRIVATE_KEY = 'forbidden';
+  try {
+    expect(() => build({ config: {} })).toThrow(/EXPO_PUBLIC_PRIVATE_KEY/);
+  } finally {
+    delete process.env.EXPO_PUBLIC_PRIVATE_KEY;
+  }
+});

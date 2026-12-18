@@ -7,7 +7,7 @@
 | **Framework** | Expo SDK (Managed) + Expo Router + TypeScript (strict) |
 | **Styling & Motion** | `StyleSheet` / NativeWind + `react-native-reanimated` + `react-native-gesture-handler` |
 | **Charts & 3D** | `react-native-gifted-charts` (SVG) + Reanimated 3D `perspective`/`rotateX`/`rotateY` + `expo-sensors` gyroscope + lightweight Lottie coin-drop micro-animation |
-| **Auth & Database** | Firebase Spark Plan (`₹0`) — Firebase Auth (Email/Password) + Cloud Firestore with offline persistence enabled |
+| **Auth & Database** | Firebase Spark Plan (`₹0`) — Firebase Auth (Email/Password) + Cloud Firestore with a per-user SQLite cache and pending write queue |
 | **Native APIs** | `expo-secure-store`, `expo-haptics`, `expo-sensors`, `expo-notifications`, `expo-local-authentication`, `expo-sharing`, `expo-file-system` |
 | **Validation & Monitoring** | `zod` (strict `EXPO_PUBLIC_*` env & form validation), optional `@sentry/react-native` gated by `EXPO_PUBLIC_SENTRY_DSN` |
 | **Build & Release** | EAS Build (`preview` profile -> local `.apk` sideload, `₹0`) |
@@ -23,7 +23,7 @@
 ```mermaid
 flowchart LR
   UI["Vaulta Android App (Expo Router + Reanimated 3D)"]
-  Store["Local Offline Cache (Firestore Persistence + expo-secure-store)"]
+  Store["Local Offline Cache (SQLite ledger + expo-secure-store session)"]
   Auth["Firebase Auth (Email/Password)"]
   DB["Cloud Firestore (/users/{uid}/**)"]
   Rules["Firestore Security Rules (uid == request.auth.uid)"]
@@ -61,3 +61,17 @@ flowchart LR
 - `budgetRepo`: `subscribeMonthBudgets`, `upsertBudget`, `copyPreviousMonthBudgets`
 - `recurringRepo` / `goalRepo` / `categoryRepo`: CRUD + `markRecurringPaid`, `reassignCategoryAndDelete`
 - `exportService`: `exportTransactionsCsv`, `exportFullBackupJson` -> `expo-sharing`
+
+## Firebase setup and verification
+
+1. Enable Email/Password in Firebase Authentication and create the default Cloud Firestore database. Register a Web app for the JavaScript SDK.
+2. Fill the six fields in the ignored `.env` from the Web app configuration using `.env.example` as the template. Never add service account JSON or private credentials. The app rejects empty and dummy fields on startup.
+3. Verify the target project and review existing rules before publishing. Sign in with `npx firebase login`, then run `npx firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID` for that project. Wait for indexes to finish building.
+4. Run `npx expo start --clear` and open Expo Go. Sign up online once to seed seven accounts and seventeen categories. Try `180 snacks upi lite` offline, reopen the app, then reconnect and verify one entry.
+5. Run `npm test` and `npx tsc --noEmit`. Run `npm run test:rules` with Java installed for isolated Auth and Firestore tests against demo-vaulta. No live credentials are required for tests.
+
+### Sync and deletion
+
+- Auth uses SecureStore persistence. SQLite holds ledger data and pending changes scoped by UID. Signing out preserves pending changes. Only the authenticated UID can read its ledger through the app.
+- Cache version 1 stores a month of records per loaded month plus shared catalogs. The client reads pages of 50 with document ID as the tie-breaker. Synchronization runs on sign-in, reconnect, foreground, save or Retry. A revision conflict retains local edits and stops the queue for reconciliation.
+- Settings → Delete account requires a connection, current password and confirmation. The client locks Firestore writes, deletes the six collections in batches of 100, removes profile/settings and the lock, clears this device’s cache, then deletes the Firebase Auth user. These services cannot commit atomically. Retry interrupted deletion in Settings. Other offline devices cannot be remotely cleared by this client.

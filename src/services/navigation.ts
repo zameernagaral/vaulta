@@ -1,8 +1,15 @@
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
+import type { Ledger } from './ledger';
 
-// Replace the development preview transitions with the Firebase session in /backend.
 export type Access = 'signedOut' | 'locked' | 'active';
 export const AccessContext = createContext<{
   access: Access;
-  preview: (state: Access) => void;
-}>({ access: 'signedOut', preview: () => {} });
+  ledger: Ledger | null;
+  signOut: () => Promise<void>;
+  erase: (password: string) => Promise<void>;
+} | null>(null);
+export function useSession() {
+  const session = useContext(AccessContext);
+  if (!session) throw Error('Session unavailable');
+  return session;
+}

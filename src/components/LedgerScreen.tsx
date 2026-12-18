@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { ScrollView, Text, View } from 'react-native';
 import { type, useColors } from '../theme/tokens';
-import { AppButton, EmptyState, ScreenShell } from './kit';
+import { LedgerRows } from './LedgerRows';
+import { AppButton, ScreenShell } from './kit';
 
 export function LedgerScreen({
   name,
@@ -35,7 +36,7 @@ export function LedgerScreen({
         />
       </View>
       <ScrollView contentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: fab ? 88 : 24 }}>
-        <EmptyState title={title} message={message} />
+        <LedgerRows name={name} title={title} message={message} />
         {name === 'Budgets' && (
           <AppButton label="Bills and goals" onPress={() => router.push('/recurring-goals')} />
         )}
