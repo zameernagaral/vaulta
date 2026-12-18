@@ -44,9 +44,11 @@ function SessionRoutes() {
         ? '/recurring-goals'
         : data?.screen === 'impulse-vault'
           ? '/impulse-vault'
-          : data?.screen === 'quick-add'
-            ? { pathname: '/quick-add' as const, params: { source: 'checkin' } }
-            : null;
+          : data?.screen === 'money-wrapped'
+            ? '/money-wrapped'
+            : data?.screen === 'quick-add'
+              ? { pathname: '/quick-add' as const, params: { source: 'checkin' } }
+              : null;
     if (!target) return;
     const timer = setTimeout(() => {
       Notifications.clearLastNotificationResponse();
@@ -98,7 +100,7 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
+        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'money-wrapped', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}

@@ -9,6 +9,7 @@ import { summarizeIous } from './ious';
 import { summarizeLiquidJars } from './liquidJars';
 import { summarizeSpendable } from './spendable';
 import { budgetHealth } from './spending';
+import { summarizeWrapped } from './wrapped';
 
 const inr = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -119,6 +120,17 @@ export function view(cache: Cache) {
   });
   const checkin = summarizeCheckin(cache);
   const liquidJars = summarizeLiquidJars(cache.list('goals'), today);
+  const prevRecords =
+    typeof cache.transactionsFor === 'function' ? cache.transactionsFor(shift(period, -1)) : null;
+  const wrapped = summarizeWrapped({
+    period,
+    today,
+    records,
+    previousRecords: prevRecords,
+    account,
+    resolve,
+    category,
+  });
   return {
     accounts,
     active: accounts.filter((a) => !a.data.isArchived),
@@ -145,6 +157,7 @@ export function view(cache: Cache) {
     heatmap,
     checkin,
     liquidJars,
+    wrapped,
   };
 }
 export type Summary = ReturnType<typeof view>;

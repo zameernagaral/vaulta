@@ -5,12 +5,17 @@ import {
   CHECKIN_NOTIFICATION_TITLE,
   parseCheckinTime,
 } from './checkin';
+import { WRAPPED_NOTIFICATION_BODY, WRAPPED_NOTIFICATION_TITLE } from './wrapped';
 import { showDeviceSettings } from './deviceSettings';
 
 Notifications.setNotificationHandler({
   handleNotification: async ({ request }) => {
     const screen = request.content.data?.screen;
-    const allow = screen === 'bills' || screen === 'impulse-vault' || screen === 'quick-add';
+    const allow =
+      screen === 'bills' ||
+      screen === 'impulse-vault' ||
+      screen === 'quick-add' ||
+      screen === 'money-wrapped';
     return {
       shouldShowBanner: allow,
       shouldShowList: allow,
@@ -81,8 +86,11 @@ export async function clearReminders(uid: string) {
   const checkinKeys = all
     .filter((n) => n.identifier === checkinReminderKey(uid))
     .map((n) => n.identifier);
+  const wrappedKeys = all
+    .filter((n) => n.identifier === wrappedReminderKey(uid))
+    .map((n) => n.identifier);
   await Promise.all(
-    [...keys, ...impulseKeys, ...checkinKeys].map((key) =>
+    [...keys, ...impulseKeys, ...checkinKeys, ...wrappedKeys].map((key) =>
       Notifications.cancelScheduledNotificationAsync(key),
     ),
   );
@@ -194,5 +202,63 @@ export async function setCheckinReminder(
 export async function getCheckinReminder(uid: string): Promise<boolean> {
   return (await Notifications.getAllScheduledNotificationsAsync()).some(
     (n) => n.identifier === checkinReminderKey(uid),
+  );
+}
+
+const wrappedChannelId = 'vaulta-wrapped';
+export const wrappedReminderKey = (uid: string) => wrappedChannelId + '-' + uid;
+
+export function wrappedReminderHelp(error: unknown) {
+  showDeviceSettings(
+    error instanceof NotificationsBlocked
+      ? 'To receive the monthly Money Wrapped recap, allow notifications and enable Money Wrapped in Notifications. Return to Vaulta and try again.'
+      : 'Vaulta could not update the Money Wrapped reminder. Check Notifications in app settings, then try again.',
+  );
+}
+
+/** Schedule or cancel the 1st-of-month local notification for Money Wrapped. */
+export async function setWrappedReminder(
+  uid: string,
+  enabled: boolean,
+  ask = false,
+): Promise<boolean> {
+  const identifier = wrappedReminderKey(uid);
+  if (!enabled) {
+    await Notifications.cancelScheduledNotificationAsync(identifier);
+    return false;
+  }
+  const channel = await Notifications.setNotificationChannelAsync(wrappedChannelId, {
+    name: 'Money Wrapped',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+  if (channel?.importance === Notifications.AndroidImportance.NONE) {
+    throw new NotificationsBlocked();
+  }
+  let permission = await Notifications.getPermissionsAsync();
+  if (ask && permission.status === 'undetermined' && permission.canAskAgain) {
+    permission = await Notifications.requestPermissionsAsync();
+  }
+  if (!permission.granted) throw new NotificationsBlocked();
+  await Notifications.scheduleNotificationAsync({
+    identifier,
+    content: {
+      title: WRAPPED_NOTIFICATION_TITLE,
+      body: WRAPPED_NOTIFICATION_BODY,
+      data: { screen: 'money-wrapped', uid },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+      channelId: wrappedChannelId,
+      day: 1,
+      hour: 9,
+      minute: 0,
+    },
+  });
+  return true;
+}
+
+export async function getWrappedReminder(uid: string): Promise<boolean> {
+  return (await Notifications.getAllScheduledNotificationsAsync()).some(
+    (n) => n.identifier === wrappedReminderKey(uid),
   );
 }
