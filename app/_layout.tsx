@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
-import { router, Stack, useRootNavigationState } from 'expo-router';
+import { router, Stack, usePathname, useRootNavigationState } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Skeleton } from '../src/components/ui';
 import { useFirebaseSession } from '../src/services/session';
@@ -9,6 +9,7 @@ import { useFirebaseSession } from '../src/services/session';
 import { ErrorBoundary, ScreenShell } from '../src/components/kit';
 import { config } from '../src/services/env';
 import { AccessContext, useSession } from '../src/services/navigation';
+import { buildShortcutRoute, parseShortcutUrl } from '../src/services/shortcuts';
 import { extractSharedSnippetFromUrl } from '../src/services/upi';
 import { useColors } from '../src/theme/tokens';
 
@@ -31,6 +32,7 @@ export default function Root() {
 function SessionRoutes() {
   const session = useFirebaseSession();
   const navReady = !!useRootNavigationState()?.key;
+  const pathname = usePathname();
   const response = Notifications.useLastNotificationResponse();
   const incomingUrl = Linking.useURL();
   const handledUrl = useRef<string | null>(null);
@@ -54,11 +56,20 @@ function SessionRoutes() {
   }, [navReady, response, session?.access, session?.ledger]);
   useEffect(() => {
     if (!navReady || session?.access !== 'active' || !incomingUrl || handledUrl.current === incomingUrl) return;
+    const shortcut = parseShortcutUrl(incomingUrl);
+    if (shortcut) {
+      handledUrl.current = incomingUrl;
+      if (pathname === '/quick-add') return;
+      const timer = setTimeout(() => {
+        router.push(buildShortcutRoute(shortcut.type));
+      }, 0);
+      return () => clearTimeout(timer);
+    }
     const snippet = extractSharedSnippetFromUrl(incomingUrl);
     if (!snippet) return;
     handledUrl.current = incomingUrl;
     router.push({ pathname: '/upi-quick-fill', params: { text: snippet } });
-  }, [navReady, incomingUrl, session?.access]);
+  }, [navReady, incomingUrl, pathname, session?.access]);
   if (!session)
     return (
       <ScreenShell>
@@ -87,7 +98,7 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
+        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}

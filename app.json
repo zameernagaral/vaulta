@@ -15,6 +15,7 @@
       "expo-sqlite",
       "expo-sharing",
       "expo-notifications",
+      "./plugins/withAndroidAppShortcuts",
       [
         "expo-splash-screen",
         {
