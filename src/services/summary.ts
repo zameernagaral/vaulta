@@ -2,6 +2,7 @@ import { localDate, type Entry } from './model';
 import type { Cache } from './cache';
 import { summarizeBurnRate } from './burnRate';
 import { summarizeCashback } from './cashback';
+import { summarizeHeatmap } from './heatmap';
 import { summarizeImpulses } from './impulses';
 import { summarizeIous } from './ious';
 import { summarizeSpendable } from './spendable';
@@ -106,6 +107,14 @@ export function view(cache: Cache) {
         spentPaise: spent.get(c.id) ?? 0,
       })),
   });
+  const heatmap = summarizeHeatmap({
+    period,
+    daysInMonth: days,
+    today,
+    totalLimitPaise: limit,
+    records,
+    netExpenseById: cashback.byExpense,
+  });
   return {
     accounts,
     active: accounts.filter((a) => !a.data.isArchived),
@@ -129,6 +138,7 @@ export function view(cache: Cache) {
     spendable,
     cashback,
     burnRate,
+    heatmap,
   };
 }
 export type Summary = ReturnType<typeof view>;
