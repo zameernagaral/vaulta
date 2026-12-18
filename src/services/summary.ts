@@ -2,6 +2,7 @@ import { localDate, type Entry } from './model';
 import type { Cache } from './cache';
 import { summarizeBurnRate } from './burnRate';
 import { summarizeCashback } from './cashback';
+import { summarizeCheckin } from './checkin';
 import { summarizeHeatmap } from './heatmap';
 import { summarizeImpulses } from './impulses';
 import { summarizeIous } from './ious';
@@ -115,6 +116,7 @@ export function view(cache: Cache) {
     records,
     netExpenseById: cashback.byExpense,
   });
+  const checkin = summarizeCheckin(cache);
   return {
     accounts,
     active: accounts.filter((a) => !a.data.isArchived),
@@ -139,6 +141,7 @@ export function view(cache: Cache) {
     cashback,
     burnRate,
     heatmap,
+    checkin,
   };
 }
 export type Summary = ReturnType<typeof view>;

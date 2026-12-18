@@ -39,6 +39,14 @@ export class Ledger {
     this.set('Changes pending');
     void this.sync();
   }
+  setDailyReminderTime(dailyReminderTime: Data<'profile'>['dailyReminderTime']) {
+    const profile = this.cache.list('profile')[0]?.data;
+    if (!profile || this.blocked) throw Error('Settings unavailable');
+    if (dailyReminderTime === profile.dailyReminderTime) return;
+    this.cache.save('profile', 'settings', { ...profile, dailyReminderTime }, this.newId());
+    this.set('Changes pending');
+    void this.sync();
+  }
   async previousBudgets(period: string) {
     const local = this.cache.budgetsFor(period);
     if (local) return local.map((r) => r.data);
