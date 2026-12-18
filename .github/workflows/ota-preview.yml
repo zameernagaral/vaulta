@@ -1,0 +1,44 @@
+name: Android Preview OTA Update
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ota-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish-preview-ota:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.11.1
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Publish Android preview OTA update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          UPDATE_MESSAGE: ${{ github.event.head_commit.message || 'Manual preview OTA update' }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "Missing EXPO_TOKEN secret. Add it in GitHub: Settings -> Secrets and variables -> Actions." >&2
+            exit 1
+          fi
+          npx --yes eas-cli@latest update \
+            --platform android \
+            --channel preview \
+            --environment preview \
+            --message "$UPDATE_MESSAGE" \
+            --non-interactive

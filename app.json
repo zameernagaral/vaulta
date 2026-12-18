@@ -73,6 +73,23 @@
         "monochromeImage": "./assets/monochrome.png"
       }
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "90daac97-99a0-4b71-b960-51751624c321"
+      }
+    },
+    "owner": "zameernagarals-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/90daac97-99a0-4b71-b960-51751624c321"
+    }
   }
 }
