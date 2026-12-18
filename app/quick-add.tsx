@@ -11,6 +11,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { CashbackCardTransition, CashbackLinkEmblem3D } from '../src/components/CashbackVault3D';
 import { CoinLanding } from '../src/components/CoinLanding';
 import { BottomSheet } from '../src/components/BottomSheet';
+import { ShortcutBadgeBanner } from '../src/components/AppShortcuts3D';
 import { CheckinBellEmblem3D, CheckinSectionTransition } from '../src/components/DailyCheckin3D';
 import { UpiBannerEntrance, UpiPrism3D } from '../src/components/UpiQuickFill3D';
 import { AppButton, AppCard, AppInput } from '../src/components/kit';
@@ -20,6 +21,7 @@ import { readClipboardText } from '../src/services/clipboard';
 import { useSession, useLedger } from '../src/services/navigation';
 import { createSplitExpense, equalSplit } from '../src/services/ious';
 import { isCashbackAccount } from '../src/services/cashback';
+import { isShortcutEntryType } from '../src/services/shortcuts';
 import { parseExpense } from '../src/services/spending';
 import { crossesLimit, money, paise, view } from '../src/services/summary';
 import { localDate, type Entry } from '../src/services/model';
@@ -28,19 +30,31 @@ import { parseUpiSnippet, type UpiSuggestion } from '../src/services/upi';
 export default function QuickAdd() {
   const c = useColors();
   const ledger = useLedger();
-  const { id, from, split, snippet, source, upiType, upiAmount, upiNote, upiCategory, upiAccount } =
-    useLocalSearchParams<{
-      id?: string;
-      from?: string;
-      split?: string;
-      snippet?: string;
-      source?: string;
-      upiType?: string;
-      upiAmount?: string;
-      upiNote?: string;
-      upiCategory?: string;
-      upiAccount?: string;
-    }>();
+  const {
+    id,
+    from,
+    split,
+    snippet,
+    source,
+    type: typeParam,
+    upiType,
+    upiAmount,
+    upiNote,
+    upiCategory,
+    upiAccount,
+  } = useLocalSearchParams<{
+    id?: string;
+    from?: string;
+    split?: string;
+    snippet?: string;
+    source?: string;
+    type?: string;
+    upiType?: string;
+    upiAmount?: string;
+    upiNote?: string;
+    upiCategory?: string;
+    upiAccount?: string;
+  }>();
   const session = useSession();
   const s = useMemo(() => view(ledger.cache), [ledger, session]);
   const old = s.records.find((r) => r.id === id)?.data;
@@ -50,6 +64,7 @@ export default function QuickAdd() {
   );
   const [kind, setKind] = useState<Entry['type']>(
     old?.type ??
+      (isShortcutEntryType(typeParam) ? typeParam : undefined) ??
       (upiType === 'income' || upiType === 'expense' ? upiType : initialUpi?.type) ??
       (from ? 'transfer' : 'expense'),
   );
@@ -82,6 +97,7 @@ export default function QuickAdd() {
   const [note, setNote] = useState(old?.note ?? (upiNote || initialUpi?.note || ''));
   const [clipSuggestion, setClipSuggestion] = useState<UpiSuggestion | null>(null);
   const [showCheckinBanner, setShowCheckinBanner] = useState(source === 'checkin' && !old);
+  const [showShortcutBanner, setShowShortcutBanner] = useState(source === 'shortcut' && !old);
   const [draft, setDraft] = useState('');
   const [date, setDate] = useState(
     old ? localDate(new Date(old.occurredAt)) : s.current ? localDate() : s.period + '-01',
@@ -93,6 +109,22 @@ export default function QuickAdd() {
   const [landing, setLanding] = useState<{ overBudget: boolean; amount: string; offline: boolean } | null>(null);
   const busy = useRef(false);
   const choices = s.categories.filter((c) => c.data.kind === kind);
+
+  useEffect(() => {
+    if (!old && isShortcutEntryType(typeParam)) {
+      setKind(typeParam);
+      setCategory('');
+      setDraft('');
+      if (typeParam !== 'income') setLinkedExpenseId('');
+    }
+  }, [old, typeParam]);
+
+  useEffect(() => {
+    if (source === 'shortcut' && !old) {
+      setShowShortcutBanner(true);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+  }, [source, old]);
 
   useEffect(() => {
     if (old || upiAmount || snippet) return;
@@ -279,6 +311,9 @@ export default function QuickAdd() {
         )
       }
     >
+      {showShortcutBanner && (
+        <ShortcutBadgeBanner type={kind} onDismiss={() => setShowShortcutBanner(false)} />
+      )}
       {showCheckinBanner && (
         <CheckinSectionTransition index={0}>
           <AppCard>

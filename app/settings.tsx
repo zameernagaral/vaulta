@@ -117,6 +117,15 @@ export default function Settings() {
         disabled={busy}
         onPress={() => router.push('/daily-checkin')}
       />
+      <Label heading>Home shortcuts</Label>
+      <Label small>
+        Long-press the Vaulta icon to jump straight to + Expense, + Income, or Transfer.
+      </Label>
+      <AppButton
+        label="Preview shortcuts"
+        disabled={busy}
+        onPress={() => router.push('/app-shortcuts')}
+      />
       <Label heading>Export all months</Label>
       <Label small>
         CSV includes transactions. JSON includes your full ledger. Only share with a trusted
