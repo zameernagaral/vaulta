@@ -243,6 +243,30 @@ export function buildAccountInsights(s: Pick<Summary, 'accounts' | 'records' | '
   });
 }
 
+export function computeExpectedAccountBalance(
+  accountId: string,
+  openingBalance: number,
+  transactions: readonly { id: string; data: Data<'transactions'> }[],
+  ious: readonly { id: string; data: Data<'ious'> }[],
+): number {
+  let balance = openingBalance;
+  for (const { data: t } of transactions) {
+    if (t.deletedAt) continue;
+    if (t.accountId === accountId) {
+      balance += t.type === 'income' ? t.amountPaise : -t.amountPaise;
+    }
+    if (t.toAccountId === accountId) {
+      balance += t.amountPaise;
+    }
+  }
+  for (const { data: iou } of ious) {
+    if (iou.deletedAt) continue;
+    if (iou.accountId === accountId) balance -= iou.owedPaise;
+    if (iou.status === 'settled' && iou.settledAccountId === accountId) balance += iou.owedPaise;
+  }
+  return balance;
+}
+
 export function filterAndSortAccounts(
   insights: readonly AccountInsight[],
   filter: AccountFilter,

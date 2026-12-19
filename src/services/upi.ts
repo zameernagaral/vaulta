@@ -1,5 +1,11 @@
 import type { Cache } from './cache';
 
+function prevPeriod(period: string, delta: number): string {
+  const [y, m] = period.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export type UpiProvider = 'GPay' | 'PhonePe' | 'Paytm' | 'Amazon Pay' | 'BHIM' | 'UPI';
 
 export type UpiSuggestion = {
@@ -261,13 +267,14 @@ function detectDirection(text: string): 'expense' | 'income' {
     withoutGotPaid,
   );
   const hasExplicitIncome = /\b(?:received|got\s+paid|cashback|refund)\b/i.test(text);
+  const hasStrongIncome = /\b(?:received|got\s+paid)\b/i.test(text) || /^\s*(?:cashback|refund)\b/i.test(text);
   const hasOwnAccountCredited =
-    /\b(?:credited\s+to\s+(?:your\s+)?(?:a\/c|acct|account|wallet|bank)|(?:a\/c|acct|account|wallet)\s+[a-z0-9x*]+\s+(?:is\s+|has\s+been\s+)?credited|credited\s+(?:by|with)\s+(?:₹|rs\.?|inr|\d))\b/i.test(
+    /\b(?:credited\s+to\s+(?:your\s+)?(?:a\/c|acct|account|wallet|bank)|(?:a\/c|acct|account|wallet)\s+[a-z0-9x*]+\s+(?:is\s+|has\s+been\s+)?credited|credited\s+(?:by|with)\s+(?:₹|rs\.?|inr\.?|\d))\b/i.test(
       text,
     );
   const hasRecipientVpaCredited = /\bcredited\s+to\s+(?:vpa\s+)?[a-z0-9._-]+@[a-z0-9-]+/i.test(text);
 
-  if (hasOutgoing && !hasExplicitIncome) return 'expense';
+  if (hasOutgoing && !hasStrongIncome && !hasOwnAccountCredited) return 'expense';
   if (hasExplicitIncome || hasOwnAccountCredited) return 'income';
   if (/\bcredited\b/i.test(text) && !hasRecipientVpaCredited) return 'income';
   return 'expense';
@@ -334,13 +341,20 @@ function cleanMerchant(raw: string): string {
 }
 
 function extractMerchant(text: string, type: 'expense' | 'income'): string {
-  const pattern =
-    type === 'income'
-      ? /\b(?:received\s+from|credited\s+(?:by|from)|from\s+vpa|from)\s+([^\n,;|]+)/i
-      : /\b(?:trf\s+to|transferred\s+to|credited\s+to\s+(?:vpa\s+)?|paid\s+to|sent\s+to|to\s+vpa|to|at|for)\s+([^\n,;|]+)/i;
-  const match = pattern.exec(text);
-  if (!match) return '';
-  return cleanMerchant(match[1]);
+  if (type === 'income') {
+    const match = /\b(?:received\s+from|credited\s+(?:by|from)|from\s+vpa|from)\s+([^\n,;|]+)/i.exec(text);
+    return match ? cleanMerchant(match[1]) : '';
+  }
+  const primary =
+    /\b(?:trf\s+to|transferred\s+to|credited\s+to\s+(?:vpa\s+)?|paid\s+to|sent\s+to|to\s+vpa|to)\s+([^\n,;|]+)/i.exec(
+      text,
+    );
+  if (primary) {
+    const cleaned = cleanMerchant(primary[1]);
+    if (cleaned) return cleaned;
+  }
+  const fallback = /\b(?:at|for)\s+([^\n,;|]+)/i.exec(text);
+  return fallback ? cleanMerchant(fallback[1]) : '';
 }
 
 function extractSavedNameFromNote(note: string, upiId: string): string {
@@ -377,10 +391,17 @@ function recallFromHistory(
     return current;
   };
   const activeCategories = rawCategories.filter((c) => !c.data.redirect && c.data.kind === type);
-  const history = cache
-    .list('transactions')
-    .filter((t) => !t.data.deletedAt && t.data.type === type)
-    .sort((a, b) => b.data.occurredAt.localeCompare(a.data.occurredAt));
+  const seenTx = new Set<string>();
+  const allTxs = [
+    ...cache.list('transactions'),
+    ...(cache.transactionsFor?.(prevPeriod(cache.period, -1)) ?? []),
+    ...(cache.transactionsFor?.(prevPeriod(cache.period, -2)) ?? []),
+  ].filter((t) => {
+    if (seenTx.has(t.id)) return false;
+    seenTx.add(t.id);
+    return !t.data.deletedAt && t.data.type === type;
+  });
+  const history = allTxs.sort((a, b) => b.data.occurredAt.localeCompare(a.data.occurredAt));
 
   if (upiId) {
     for (const tx of history) {
@@ -562,7 +583,7 @@ export function parseUpiSnippet(raw: string, cache: Cache): UpiSuggestion | null
     );
   if (!hasSignal) return null;
 
-  const amountMatch = /(?:₹|\b(?:rs\.?|inr))\s*([0-9][0-9,]*(?:\.\d{1,2})?)\b/i.exec(trimmed);
+  const amountMatch = /(?:₹|\b(?:rs\.?|inr\.?))\s*([0-9][0-9,]*(?:\.\d{1,2})?)\b/i.exec(trimmed);
   if (!amountMatch) return null;
 
   const amountPaise = parseDecimalToPaise(amountMatch[1]);
@@ -633,12 +654,16 @@ export function extractSharedSnippetFromUrl(url: string | null | undefined): str
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
-  if (trimmed.toLowerCase().startsWith('upi://pay')) {
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('upi://pay')) {
     return trimmed.slice(0, 1000);
+  }
+  if (!lower.startsWith('vaulta://') && !lower.startsWith('exp://') && !lower.startsWith('/')) {
+    return null;
   }
   const queryIndex = trimmed.indexOf('?');
   if (queryIndex < 0) return null;
-  const pathPart = trimmed.slice(0, queryIndex).toLowerCase();
+  const pathPart = lower.slice(0, queryIndex);
   if (!pathPart.includes('upi-quick-fill') && !pathPart.includes('quick-add')) {
     return null;
   }

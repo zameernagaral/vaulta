@@ -86,8 +86,11 @@ export default function QuickAdd() {
       (upiType === 'income' || upiType === 'expense' ? upiType : initialUpi?.type) ??
       (from ? 'transfer' : 'expense'),
   );
+  const safeUpiAmount =
+    upiAmount && /^\d{1,9}(?:\.\d{1,2})?$/.test(upiAmount.trim()) ? upiAmount.trim() : undefined;
+  const safeUpiNote = upiNote ? upiNote.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 500) : '';
   const [amount, setAmount] = useState(
-    old ? String(old.amountPaise / 100) : (upiAmount ?? (initialUpi ? String(initialUpi.amountPaise / 100) : '')),
+    old ? String(old.amountPaise / 100) : (safeUpiAmount ?? (initialUpi ? String(initialUpi.amountPaise / 100) : '')),
   );
   const [splitMode, setSplitMode] = useState(Boolean(split) && !old);
   const [myShare, setMyShare] = useState('');
@@ -114,7 +117,7 @@ export default function QuickAdd() {
           ? s.resolve(upiCategory)
           : (initialUpi?.categoryId ?? ''),
   );
-  const [note, setNote] = useState(old?.note ?? (upiNote || initialUpi?.note || ''));
+  const [note, setNote] = useState(old?.note ?? (safeUpiNote || initialUpi?.note || ''));
   const [clipSuggestion, setClipSuggestion] = useState<UpiSuggestion | null>(null);
   const [showCheckinBanner, setShowCheckinBanner] = useState(source === 'checkin' && !old);
   const [showShortcutBanner, setShowShortcutBanner] = useState(source === 'shortcut' && !old);
@@ -590,6 +593,22 @@ export default function QuickAdd() {
         {detailsOpen && (
           <Animated.View entering={revealOptions}>
             <View style={{ gap: 10 }}>
+              {(() => {
+                const todayStr = localDate();
+                const y = new Date();
+                y.setDate(y.getDate() - 1);
+                const yesterdayStr = localDate(y);
+                const dateChips: [string, string][] = [];
+                if (todayStr.startsWith(s.period + '-')) dateChips.push([todayStr, 'Today']);
+                if (yesterdayStr.startsWith(s.period + '-')) dateChips.push([yesterdayStr, 'Yesterday']);
+                return dateChips.length > 0 ? (
+                  <Choices
+                    items={dateChips}
+                    value={date}
+                    onChange={(v) => change(() => setDate(v))}
+                  />
+                ) : null;
+              })()}
               <AppInput
                 label="Date (YYYY-MM-DD)"
                 value={date}

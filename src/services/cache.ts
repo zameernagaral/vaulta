@@ -99,7 +99,7 @@ export class Cache {
     const parsed = data === null ? null : validate(kind, id, data);
     if (parsed && 'monthKey' in parsed && parsed.monthKey !== this.period)
       throw Error('Wrong month');
-    if (!parsed && (!old || !['budgets', 'goals', 'recurring'].includes(kind)))
+    if (!parsed && (!old || !['accounts', 'budgets', 'goals', 'recurring'].includes(kind)))
       throw Error('Invalid delete');
     const change: Change = {
       kind,
@@ -110,15 +110,41 @@ export class Cache {
       date: localDate(),
     };
     this.db.withTransactionSync(() => {
+      if (kind === 'categories' && parsed) {
+        const nextCat = models.categories.parse(parsed);
+        if (nextCat.redirect) {
+          let cur: string | undefined = nextCat.redirect;
+          const seen = new Set<string>([id]);
+          while (cur) {
+            if (seen.has(cur)) throw Error('Redirect cycle');
+            seen.add(cur);
+            cur = this.get('categories', cur)?.data.redirect;
+          }
+        }
+      }
       if (kind === 'transactions') {
         const next = models.transactions.parse(parsed);
-        if (!old && next.recurringId) {
+        const prevTx = old ? models.transactions.parse(old.data) : null;
+        if (next.recurringId) {
           const bill = this.get('recurring', next.recurringId)?.data;
-          if (!bill || bill.lastPaidMonth === this.period) throw Error('Already paid');
-          this.put('recurring', next.recurringId, revision, {
-            ...bill,
-            lastPaidMonth: this.period,
-          });
+          const activating = (!prevTx || !!prevTx.deletedAt) && !next.deletedAt;
+          const deactivating = !!prevTx && !prevTx.deletedAt && !!next.deletedAt;
+          if (activating) {
+            if (!bill || bill.lastPaidMonth === this.period) throw Error('Already paid');
+            const nextLastPaid =
+              !bill.lastPaidMonth || this.period > bill.lastPaidMonth
+                ? this.period
+                : bill.lastPaidMonth;
+            this.put('recurring', next.recurringId, revision, {
+              ...bill,
+              lastPaidMonth: nextLastPaid,
+            });
+          } else if (deactivating && bill && bill.lastPaidMonth === this.period) {
+            this.put('recurring', next.recurringId, revision, {
+              ...bill,
+              lastPaidMonth: null,
+            });
+          }
         }
         if (!old) {
           const profile = this.get('profile', 'settings')?.data;
@@ -186,13 +212,45 @@ export class Cache {
         .map((r) => r.id),
     );
   }
+  private isLoaded(period: string) {
+    return !!this.db.getFirstSync(
+      'SELECT 1 FROM loaded WHERE uid=? AND period=?',
+      this.uid,
+      period,
+    );
+  }
+  private listFor<K extends 'budgets' | 'transactions'>(kind: K, period: string): Item<K>[] | null {
+    if (!this.isLoaded(period)) return null;
+    return this.db
+      .getAllSync<Row>(
+        'SELECT payload FROM ledger WHERE uid=? AND kind=? AND period=?',
+        this.uid,
+        kind,
+        period,
+      )
+      .map((row) => JSON.parse(row.payload));
+  }
   budgetsFor(period: string) {
-    const other = new Cache(this.db, this.uid, period);
-    return other.ready ? other.list('budgets') : null;
+    return this.listFor('budgets', period);
   }
   transactionsFor(period: string) {
-    const other = new Cache(this.db, this.uid, period);
-    return other.ready ? other.list('transactions') : null;
+    return this.listFor('transactions', period);
+  }
+  allTransactions(): Item<'transactions'>[] {
+    return this.db
+      .getAllSync<Row>(
+        "SELECT payload FROM ledger WHERE uid=? AND kind='transactions'",
+        this.uid,
+      )
+      .map((row) => JSON.parse(row.payload));
+  }
+  pendingList(): { seq: number; change: Change }[] {
+    return this.db
+      .getAllSync<Row & { seq: number }>(
+        'SELECT seq,payload FROM pending WHERE uid=? ORDER BY seq',
+        this.uid,
+      )
+      .map((row) => ({ seq: row.seq, change: JSON.parse(row.payload) as Change }));
   }
   next() {
     const row = this.db.getFirstSync<Row & { seq: number }>(

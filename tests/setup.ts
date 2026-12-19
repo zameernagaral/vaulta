@@ -20,5 +20,5 @@ jest.mock('react-native-gesture-handler', () => ({
 jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => require('react-native').View);
 jest.mock('expo-clipboard', () => ({
   getStringAsync: jest.fn(async () => ''),
-  hasStringAsync: jest.fn(async () => false),
+  hasStringAsync: jest.fn(async () => true),
 }));

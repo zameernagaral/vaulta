@@ -178,20 +178,12 @@ test('No-spend heatmap renders cleanly with reduced motion enabled', async () =>
   expect(screen.getByText('Fri, 18 Dec')).toBeTruthy();
 });
 
-test('Records and Analysis tabs render compact 3D heatmap card and navigate to /no-spend-heatmap', async () => {
+test('Analysis tab renders compact 3D heatmap card and navigates to /no-spend-heatmap', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date(2026, 11, 18, 12, 0, 0));
   seedHeatmapData();
 
-  await renderRouter('app');
-  await fireEvent.press(await screen.findByLabelText('Tools & insights'));
-
-  expect(await screen.findByText('16 of 18 days ₹0 · 1d streak')).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Open monthly no-spend day heatmap'));
-  expect(await screen.findByText('16 / 18 days')).toBeTruthy();
-
-  await fireEvent.press(screen.getByText('Close'));
-  await fireEvent.press(await screen.findByText('Analysis'));
+  await renderRouter('app', { initialUrl: '/(tabs)/analysis' });
   expect(await screen.findByText('16 of 18 days ₹0 · Best 9d')).toBeTruthy();
 
   await fireEvent.press(screen.getByLabelText('Open monthly no-spend day heatmap'));

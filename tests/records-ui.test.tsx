@@ -111,8 +111,9 @@ test('Records renders 3D Ledger Hero, spins on tap with haptic, and filters by t
   await fireEvent.press(hero3D);
   expect(mockImpact).toHaveBeenCalledTimes(1);
 
-  expect(screen.queryByText('Transfer')).toBeNull();
-  await fireEvent.press(screen.getByLabelText('Filter entries, all'));
+  expect(screen.getByText('UPI Fill')).toBeTruthy();
+  expect(screen.getByText('Who Owes Me')).toBeTruthy();
+  expect(screen.getByText('Accounts')).toBeTruthy();
   expect(screen.getByText('All')).toBeTruthy();
   expect(screen.getByText('Expense')).toBeTruthy();
   expect(screen.getByText('Income')).toBeTruthy();
@@ -124,8 +125,6 @@ test('Records renders 3D Ledger Hero, spins on tap with haptic, and filters by t
   expect(screen.queryByText(/Freelance payout/)).toBeNull();
 
   // Filter to empty type shows friendly reset CTA
-  expect(screen.queryByText('Transfer')).toBeNull();
-  await fireEvent.press(screen.getByLabelText('Filter entries, expense'));
   await fireEvent.press(screen.getByText('Transfer'));
   expect(await screen.findByText('No matching entries')).toBeTruthy();
   await fireEvent.press(screen.getByText('Show all'));
@@ -187,13 +186,10 @@ test('Records 3D primitives render cleanly with reduced motion enabled', async (
   await lens.unmount();
 });
 
-test('Records defers insight reads until expanded and skips monthly recap history', async () => {
+test('Records stays minimalist without reading unrelated insight collections', async () => {
   await renderRouter('app', { initialUrl: '/records' });
   expect(mockList).toHaveBeenCalledWith('transactions');
   expect(mockList).not.toHaveBeenCalledWith('ious');
   expect(mockList).not.toHaveBeenCalledWith('impulses');
-  await fireEvent.press(screen.getByLabelText('Tools & insights'));
-  expect(mockList).toHaveBeenCalledWith('ious');
-  expect(mockList).toHaveBeenCalledWith('impulses');
   expect(mockTransactionsFor).not.toHaveBeenCalled();
 });

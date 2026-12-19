@@ -25,7 +25,7 @@ import {
 } from '../src/services/cashback';
 import { localDate } from '../src/services/model';
 import { useLedger, useSession } from '../src/services/navigation';
-import { money, paise, view } from '../src/services/summary';
+import { entryView, money, paise } from '../src/services/summary';
 import { radius, type as typeTokens, useColors } from '../src/theme/tokens';
 
 type HubTab = 'ready' | 'linked' | 'expenses';
@@ -40,7 +40,7 @@ export default function CashbackLinkScreen() {
     cashbackId?: string;
   }>();
 
-  const s = useMemo(() => view(ledger.cache), [ledger, session]);
+  const s = useMemo(() => entryView(ledger.cache), [ledger, session]);
 
   const [activeExpenseId, setActiveExpenseId] = useState(paramExpenseId ?? '');
   const [activeCashbackId, setActiveCashbackId] = useState(paramCashbackId ?? '');

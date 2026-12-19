@@ -45,16 +45,16 @@ function MintedCoin() {
     <Svg width={80} height={84} viewBox="0 0 80 84">
       <Defs>
         <LinearGradient id="edge" x1="0%" y1="0%" x2="100%" y2="0%">
-          <Stop offset="0" stopColor="#825516" />
-          <Stop offset=".32" stopColor="#F7D986" />
-          <Stop offset=".7" stopColor="#91631B" />
-          <Stop offset="1" stopColor="#EAC46E" />
+          <Stop offset="0%" stopColor="#825516" />
+          <Stop offset="32%" stopColor="#F7D986" />
+          <Stop offset="70%" stopColor="#91631B" />
+          <Stop offset="100%" stopColor="#EAC46E" />
         </LinearGradient>
         <LinearGradient id="face" x1="10%" y1="0%" x2="90%" y2="100%">
-          <Stop offset="0" stopColor="#FFF2BE" />
-          <Stop offset=".43" stopColor="#E8C574" />
-          <Stop offset=".55" stopColor="#F9DC92" />
-          <Stop offset="1" stopColor="#C48D32" />
+          <Stop offset="0%" stopColor="#FFF2BE" />
+          <Stop offset="43%" stopColor="#E8C574" />
+          <Stop offset="55%" stopColor="#F9DC92" />
+          <Stop offset="100%" stopColor="#C48D32" />
         </LinearGradient>
       </Defs>
       <Circle cx={40} cy={44} r={39} fill="url(#edge)" />

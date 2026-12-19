@@ -416,10 +416,11 @@ export function ShortcutLauncherPreview3D({
           AppState.currentState !== 'active'
         )
           return;
-        Gyroscope.setUpdateInterval(32);
+        Gyroscope.setUpdateInterval(64);
         const clampTilt = (v: number) =>
           withSpring(Math.min(4, Math.max(-4, v * 4)), { overshootClamping: true });
         sub = Gyroscope.addListener((event) => {
+          if (Math.abs(event.x) < 0.04 && Math.abs(event.y) < 0.04) return;
           tiltX.value = clampTilt(event.x);
           tiltY.value = clampTilt(event.y);
         });

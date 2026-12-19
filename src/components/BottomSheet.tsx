@@ -1,5 +1,5 @@
 import { router, usePreventRemove } from 'expo-router';
-import { type PropsWithChildren, type ReactNode, useState } from 'react';
+import { type PropsWithChildren, type ReactNode, useEffect, useState } from 'react';
 import {
   Alert,
   Keyboard,
@@ -26,6 +26,7 @@ export function BottomSheet({
   const c = useColors();
   const { height, fontScale } = useWindowDimensions();
   const [full, setFull] = useState(expanded);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [discard, setDiscard] = useState(false);
   usePreventRemove(dirty && !discard, ({ repeat }) => {
     Alert.alert('Discard changes?', undefined, [
@@ -41,10 +42,25 @@ export function BottomSheet({
     ]);
   });
   const reduced = useReducedMotion();
-  const compact = height / fontScale < 500;
+  const compact = height / fontScale < 500 || keyboardOpen;
   const available = useSharedValue(height);
   const fraction = useSharedValue(expanded ? 1 : 0.72);
   const dragStart = useSharedValue(0.72);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  function closeSheet() {
+    Keyboard.dismiss();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/records');
+  }
 
   function settle(next: boolean) {
     'worklet';
@@ -83,6 +99,14 @@ export function BottomSheet({
     <ScreenShell sheet>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}
         onLayout={({ nativeEvent }) => { available.value = Math.max(1, nativeEvent.layout.height); }}>
+        {!compact && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss sheet"
+            onPress={closeSheet}
+            style={{ flex: 1 }}
+          />
+        )}
         <Animated.View style={[{
           backgroundColor: c.raised,
           paddingHorizontal: space.gutter,
@@ -108,11 +132,7 @@ export function BottomSheet({
               <Text accessibilityRole="header" style={[type.title, { flex: 1, color: c.ink }]}>{title}</Text>
             )}
             <Pressable accessibilityRole="button" accessibilityLabel="Close"
-              onPress={() => {
-                Keyboard.dismiss();
-                if (router.canGoBack()) router.back();
-                else router.replace('/(tabs)/records');
-              }}
+              onPress={closeSheet}
               style={({ pressed }) => ({
                 minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center',
                 opacity: pressed ? 0.7 : 1,

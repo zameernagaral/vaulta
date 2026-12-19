@@ -16,18 +16,28 @@ import { useColors } from '../src/theme/tokens';
 
 if (config.success) initMonitoring(config.data?.EXPO_PUBLIC_SENTRY_DSN);
 
-export default function Root() {
+export function assertPublicConfig() {
   if (!config.success) {
     const fields = new Set(config.error.issues.map((issue) => issue.path.join('.')));
     throw new Error(
       ['Firebase configuration required. Fill .env and restart Expo.', ...fields].join('\n'),
     );
   }
+}
+
+function ConfigGate() {
+  assertPublicConfig();
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SessionRoutes />
+    </GestureHandlerRootView>
+  );
+}
+
+export default function Root() {
   return (
     <ErrorBoundary>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SessionRoutes />
-      </GestureHandlerRootView>
+      <ConfigGate />
     </ErrorBoundary>
   );
 }
@@ -103,7 +113,15 @@ function SessionStack() {
       </Stack.Protected>
       <Stack.Protected redirectTo={destination} guard={access === 'active'}>
         <Stack.Screen name="(tabs)" />
-        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'money-wrapped', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'privacy'].map((name) => (
+        <Stack.Screen
+          name="money-wrapped"
+          options={{
+            presentation: 'modal',
+            animation: 'slide_from_bottom',
+            contentStyle: { backgroundColor: c.canvas },
+          }}
+        />
+        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'export', 'privacy', 'tags', 'sync-inspector', 'rollover', 'trends', 'import', 'account-ledger'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}

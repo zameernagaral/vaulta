@@ -275,14 +275,12 @@ test('/records displays net spend subtitle on linked expenses and navigates to /
   );
 
   await renderRouter('app');
-  await fireEvent.press(await screen.findByLabelText('Tools & insights'));
 
-  expect(await screen.findByText('Net-spend cashback')).toBeTruthy();
-  expect(screen.getByText('₹200 cashback linked · Net spend ₹1,650')).toBeTruthy();
-  expect(screen.getByText(/Net ₹800 \(−₹200 cashback\)/)).toBeTruthy();
+  expect(await screen.findByText(/Net ₹800 \(−₹200 cashback\)/)).toBeTruthy();
   expect(screen.getByText(/Linked cashback/)).toBeTruthy();
 
-  await fireEvent.press(screen.getByLabelText('Link wallet cashback to expenses'));
+  await fireEvent.press(screen.getByText(/Net ₹800 \(−₹200 cashback\)/));
+  await fireEvent.press(await screen.findByText('Link cashback'));
   expect(await screen.findByText('Cashback Linking')).toBeTruthy();
 });
 

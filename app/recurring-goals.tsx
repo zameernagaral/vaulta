@@ -31,13 +31,13 @@ import {
 } from '../src/services/liquidJars';
 import { useLedger } from '../src/services/navigation';
 import { reminders, reminderHelp, setReminder } from '../src/services/reminders';
-import { money, view } from '../src/services/summary';
+import { entryView, money } from '../src/services/summary';
 import { type, useColors } from '../src/theme/tokens';
 
 export default function RecurringGoals() {
   const ledger = useLedger();
   const cache = ledger.cache;
-  const s = view(cache);
+  const s = entryView(cache);
   const c = useColors();
 
   const recurringRows = cache.list('recurring');
@@ -93,7 +93,16 @@ export default function RecurringGoals() {
     (item: BillItem) => {
       try {
         const key = 'bill_' + item.id + '_' + s.period;
-        if (cache.list('transactions').some((r) => r.id === key)) return;
+        if (cache.list('transactions').some((r) => r.id === key && !r.data.deletedAt)) return;
+        const now = new Date();
+        const currentPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        let occurredAt = now.toISOString();
+        if (s.period !== currentPeriod) {
+          const [y, m] = s.period.split('-').map(Number);
+          const maxDay = new Date(y, m, 0).getDate();
+          const day = Math.min(Math.max(1, item.dayOfMonth), maxDay);
+          occurredAt = new Date(y, m - 1, day, 12, 0, 0).toISOString();
+        }
         ledger.save(
           'transactions',
           {
@@ -104,7 +113,7 @@ export default function RecurringGoals() {
             type: item.type,
             monthKey: s.period,
             note: item.title,
-            occurredAt: new Date().toISOString(),
+            occurredAt,
             recurringId: item.id,
             deletedAt: null,
           },
@@ -232,7 +241,7 @@ export default function RecurringGoals() {
                 void Haptics.selectionAsync().catch(() => {});
                 handleOpenJars();
               }}
-              style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+              style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
             >
               <Text style={[type.hint, { color: c.champagne, fontWeight: '600' }]}>
                 Open 3D jars →

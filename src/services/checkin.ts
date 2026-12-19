@@ -50,7 +50,12 @@ export function summarizeCheckin(cache: Cache, now = new Date()): CheckinSummary
   let todayExpensePaise = 0;
   let todayIncomePaise = 0;
 
-  for (const row of cache.list('transactions')) {
+  const todayPeriod = today.slice(0, 7);
+  const rows =
+    cache.period === todayPeriod
+      ? cache.list('transactions')
+      : (cache.transactionsFor(todayPeriod) ?? []);
+  for (const row of rows) {
     if (row.data.deletedAt) continue;
     if (localDate(new Date(row.data.occurredAt)) !== today) continue;
     todayCount += 1;

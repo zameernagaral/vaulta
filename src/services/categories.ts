@@ -210,14 +210,33 @@ export function summarizeCategories(
   const monthCounts = new Map<string, number>();
   const incomeTotals = new Map<string, number>();
 
+  const liveExpenses = new Map<string, number>();
+  for (const { id, data: t } of s.records) {
+    if (!t.deletedAt && t.type === 'expense') liveExpenses.set(id, t.amountPaise);
+  }
+  const appliedByExpense = new Map<string, number>();
+
   for (const { data: t } of s.records) {
     if (t.deletedAt || !t.categoryId) continue;
     const resolvedId = s.resolve(t.categoryId);
     if (kind === 'expense' && t.type === 'expense') {
       monthCounts.set(resolvedId, (monthCounts.get(resolvedId) ?? 0) + 1);
-    } else if (kind === 'income' && t.type === 'income' && !t.linkedExpenseId) {
-      monthCounts.set(resolvedId, (monthCounts.get(resolvedId) ?? 0) + 1);
-      incomeTotals.set(resolvedId, (incomeTotals.get(resolvedId) ?? 0) + t.amountPaise);
+    } else if (kind === 'income' && t.type === 'income') {
+      const expenseCap = t.linkedExpenseId ? liveExpenses.get(t.linkedExpenseId) : undefined;
+      if (expenseCap === undefined) {
+        // Regular income or orphaned cashback whose linked expense was deleted.
+        monthCounts.set(resolvedId, (monthCounts.get(resolvedId) ?? 0) + 1);
+        incomeTotals.set(resolvedId, (incomeTotals.get(resolvedId) ?? 0) + t.amountPaise);
+      } else {
+        const used = appliedByExpense.get(t.linkedExpenseId!) ?? 0;
+        const applied = Math.min(t.amountPaise, Math.max(0, expenseCap - used));
+        appliedByExpense.set(t.linkedExpenseId!, used + applied);
+        const excess = t.amountPaise - applied;
+        if (excess > 0) {
+          monthCounts.set(resolvedId, (monthCounts.get(resolvedId) ?? 0) + 1);
+          incomeTotals.set(resolvedId, (incomeTotals.get(resolvedId) ?? 0) + excess);
+        }
+      }
     }
   }
 

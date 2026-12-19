@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect } from 'react';
 import { Pressable, View, Text, ScrollView, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { type, useColors, type palettes } from '../theme/tokens';
 import { money } from '../services/summary';
+import { displayMoney, useDiscreet } from '../services/discreet';
 import { AppCard } from './kit';
 
 export function Label({
@@ -39,10 +40,11 @@ export function Amount({
   hero?: boolean;
   align?: 'left' | 'center' | 'right';
 }) {
-  const formatted = money(value);
+  const discreet = useDiscreet();
+  const formatted = displayMoney(value, discreet);
   return (
     <Text
-      accessibilityLabel={formatted}
+      accessibilityLabel={discreet ? 'Amount hidden' : formatted}
       style={[
         hero ? type.amount : type.body,
         type.numeric,
@@ -176,11 +178,13 @@ export function Progress({
   jar?: boolean;
 }) {
   const c = useColors(),
-    ratio = value / cap;
-  const progress = useSharedValue(0);
+    reduced = useReducedMotion(),
+    ratio = cap > 0 ? Math.max(0, value / cap) : 0;
+  const progress = useSharedValue(reduced ? Math.min(1, ratio) : 0);
   useEffect(() => {
-    progress.value = withTiming(Math.min(1, ratio), { duration: 350 });
-  }, [progress, ratio]);
+    const target = Math.min(1, ratio);
+    progress.value = reduced ? target : withTiming(target, { duration: 350 });
+  }, [progress, ratio, reduced]);
   const style = useAnimatedStyle(() =>
     jar
       ? { height: (progress.value * 100 + '%') as `${number}%` }

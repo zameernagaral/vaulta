@@ -223,9 +223,10 @@ export function simulateDailyPace(
       : item.idealDailyPaise;
   const targetDailyPaise = Math.max(0, baseDaily + dailyDeltaPaise);
 
+  const remainingAfterToday = Math.max(0, clock.daysInMonth - clock.dayOfMonth);
   const projectedMonthEndPaise =
     clock.kind === 'current'
-      ? item.spentPaise + targetDailyPaise * clock.daysRemaining
+      ? item.spentPaise + targetDailyPaise * remainingAfterToday
       : clock.kind === 'future'
         ? targetDailyPaise * clock.daysInMonth
         : item.spentPaise;
@@ -264,7 +265,8 @@ export function formatRunwayLabel(item: PaceItem, clock: MonthClock): string {
   if (item.status === 'over' || item.spentPaise >= item.limitPaise) {
     return 'Limit reached';
   }
-  if (item.projectedDaysUntilEmpty === null || item.projectedDaysUntilEmpty >= clock.daysRemaining) {
+  const remainingAfterToday = Math.max(0, clock.daysInMonth - clock.dayOfMonth);
+  if (item.projectedDaysUntilEmpty === null || item.projectedDaysUntilEmpty >= remainingAfterToday) {
     return 'Lasts all month';
   }
   const d = item.projectedDaysUntilEmpty;

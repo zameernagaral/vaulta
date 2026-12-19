@@ -15,14 +15,60 @@ import * as SecureStore from 'expo-secure-store';
 import { config } from './env';
 import { deleteAccountAndData } from './deletion';
 
-// Firebase uses ':' and brackets in its keys. SecureStore accepts a smaller alphabet.
+// Firebase uses ':' and brackets in its keys. SecureStore accepts [A-Za-z0-9._-] and caps values at ~2048 bytes.
+const CHUNK_PREFIX = '__vaulta_chunks__:';
+const CHUNK_SIZE = 1800;
+
 function secureKey(key: string) {
-  return 'vaulta.' + Array.from(key, (c) => c.codePointAt(0)!.toString(16)).join('.');
+  return (
+    'vaulta.' +
+    key.replace(/[^A-Za-z0-9-]/g, (ch) => `_${ch.codePointAt(0)!.toString(16)}_`)
+  );
 }
+
+async function clearChunks(base: string, existing: string | null) {
+  if (!existing?.startsWith(CHUNK_PREFIX)) return;
+  const count = Number(existing.slice(CHUNK_PREFIX.length));
+  if (!Number.isInteger(count) || count <= 0) return;
+  await Promise.all(
+    Array.from({ length: count }, (_, i) => SecureStore.deleteItemAsync(`${base}.${i}`)),
+  );
+}
+
 export const storage = {
-  getItem: (key: string) => SecureStore.getItemAsync(secureKey(key)),
-  setItem: (key: string, value: string) => SecureStore.setItemAsync(secureKey(key), value),
-  removeItem: (key: string) => SecureStore.deleteItemAsync(secureKey(key)),
+  async getItem(key: string) {
+    const base = secureKey(key);
+    const raw = await SecureStore.getItemAsync(base);
+    if (!raw?.startsWith(CHUNK_PREFIX)) return raw;
+    const count = Number(raw.slice(CHUNK_PREFIX.length));
+    if (!Number.isInteger(count) || count <= 0) return null;
+    const parts = await Promise.all(
+      Array.from({ length: count }, (_, i) => SecureStore.getItemAsync(`${base}.${i}`)),
+    );
+    return parts.some((p) => p === null) ? null : parts.join('');
+  },
+  async setItem(key: string, value: string) {
+    const base = secureKey(key);
+    const prev = await SecureStore.getItemAsync(base);
+    await clearChunks(base, prev);
+    if (value.length <= CHUNK_SIZE) {
+      await SecureStore.setItemAsync(base, value);
+      return;
+    }
+    const count = Math.ceil(value.length / CHUNK_SIZE);
+    await Promise.all(
+      Array.from({ length: count }, (_, i) =>
+        SecureStore.setItemAsync(`${base}.${i}`, value.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)),
+      ),
+    );
+    await SecureStore.setItemAsync(base, `${CHUNK_PREFIX}${count}`);
+  },
+  async removeItem(key: string) {
+    const base = secureKey(key);
+    const prev = await SecureStore.getItemAsync(base);
+    await clearChunks(base, prev);
+    await SecureStore.deleteItemAsync(base);
+  },
 };
 function initialize() {
   if (!config.success) throw Error('Invalid public configuration');

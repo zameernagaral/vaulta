@@ -76,8 +76,9 @@ export function useLiquidGyroTilt(enabled = true) {
         ) {
           return;
         }
-        Gyroscope.setUpdateInterval(32);
+        Gyroscope.setUpdateInterval(64);
         sub = Gyroscope.addListener((event) => {
+          if (Math.abs(event.x) < 0.04 && Math.abs(event.y) < 0.04) return;
           liquidTiltDeg.value = withSpring(clampLiquidTilt(event.y), {
             damping: 14,
             stiffness: 120,

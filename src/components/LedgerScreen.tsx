@@ -5,7 +5,7 @@ import { Label, Row, Skeleton } from './ui';
 import { RecordsFeed } from './Records';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useColors } from '../theme/tokens';
 import { LedgerRows } from './LedgerRows';
 import { AppButton, ScreenShell } from './kit';
@@ -26,12 +26,18 @@ export function LedgerScreen({
     <Row>
       <Label small>{status}</Label>
       <AppButton label="Retry" onPress={() => void ledger.sync()} />
+      {ledger.conflict && <AppButton label="Discard" onPress={() => ledger.discardStuck()} />}
     </Row>
   ) : null;
   return (
     <ScreenShell tab>
       <LedgerTopBar
         title={name}
+        onBack={
+          name === 'Accounts' || name === 'Categories'
+            ? () => router.navigate('/(tabs)/manage')
+            : undefined
+        }
         month={name === 'Categories' ? undefined : {
           period,
           previous: () => ledger.selectMonth(shift(period, -1)),
@@ -44,6 +50,13 @@ export function LedgerScreen({
       ) : (
         <ScrollView
           contentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: fab ? 88 : 24 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={status === 'Syncing…'}
+              onRefresh={() => void ledger.sync()}
+              tintColor={c.champagne}
+            />
+          }
         >
           {header}
           {!cache.ready ? (

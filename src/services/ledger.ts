@@ -7,6 +7,8 @@ export class Ledger {
   online = false;
   stopped = false;
   deleting = false;
+  conflict = false;
+  lastSyncedAt: number | null = null;
   private running = false;
   status = 'Checking connection…';
   constructor(
@@ -68,25 +70,51 @@ export class Ledger {
     const ready = () => this.online && !this.blocked && !this.cache.next() && this.cache.ready;
     if (!ready()) throw Error('Sync first');
     const uid = this.cache.uid;
-    const transactions = await collect(this.db, uid, 'transactions');
+    const get = <K extends Parameters<typeof collect>[2]>(kind: K) => collect(this.db, uid, kind);
     const result = csv
-      ? { transactions }
-      : {
-          transactions,
-          profile: this.cache.list('profile')[0].data,
-          accounts: await collect(this.db, uid, 'accounts'),
-          categories: await collect(this.db, uid, 'categories'),
-          budgets: await collect(this.db, uid, 'budgets'),
-          goals: await collect(this.db, uid, 'goals'),
-          recurring: await collect(this.db, uid, 'recurring'),
-          ious: await collect(this.db, uid, 'ious'),
-          impulses: await collect(this.db, uid, 'impulses'),
-        };
+      ? { transactions: await get('transactions') }
+      : await Promise.all([
+          get('transactions'),
+          get('accounts'),
+          get('categories'),
+          get('budgets'),
+          get('goals'),
+          get('recurring'),
+          get('ious'),
+          get('impulses'),
+        ]).then(
+          ([transactions, accounts, categories, budgets, goals, recurring, ious, impulses]) => ({
+            transactions,
+            profile: this.cache.list('profile')[0].data,
+            accounts,
+            categories,
+            budgets,
+            goals,
+            recurring,
+            ious,
+            impulses,
+          }),
+        );
     if (!ready()) throw Error('Sync first');
     return result;
   }
   selectMonth(period: string) {
     this.cache.period = month.parse(period);
+    this.set('Syncing…');
+    void this.sync();
+  }
+  discardStuck() {
+    if (this.blocked || !this.conflict) return;
+    const head = this.cache.next();
+    if (head) this.cache.acknowledge(head.seq);
+    this.conflict = false;
+    this.set('Syncing…');
+    void this.sync();
+  }
+  discardPendingAt(seq: number) {
+    if (this.blocked) return;
+    this.cache.acknowledge(seq);
+    this.conflict = false;
     this.set('Syncing…');
     void this.sync();
   }
@@ -121,6 +149,8 @@ export class Ledger {
         if (this.blocked || !this.online) return;
         if (this.cache.next() || period !== this.cache.period) continue;
         this.cache.refresh(rows);
+        this.conflict = false;
+        this.lastSyncedAt = Date.now();
         this.set('');
         return;
       }
@@ -138,10 +168,18 @@ export class Ledger {
         this.set('Firestore denied access. Check the account and deployed rules.');
         return;
       }
+      const permanentConflict = [
+        'Revision conflict',
+        'Already paid',
+        'Account unavailable',
+        'Invalid category',
+        'Archive required',
+      ].includes(message);
+      this.conflict = permanentConflict && !!this.cache.next();
       this.set(
         message === 'Deletion pending'
           ? 'Deletion interrupted. Resume in Settings.'
-          : message === 'Revision conflict'
+          : permanentConflict
             ? 'Conflicting changes. Local edits retained.'
             : 'Sync failed. Check connection and Firebase access.',
       );

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useIsFocused } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Gyroscope } from 'expo-sensors';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import Animated, {
   cancelAnimation,
@@ -22,6 +22,7 @@ import {
   type AccountFilter,
   type AccountInsight,
 } from '../services/accounts';
+import { displayMoney, useDiscreet } from '../services/discreet';
 import { useLedger } from '../services/navigation';
 import { isAccountProtected, withProtectedFlag } from '../services/spendable';
 import { money, type recordsView } from '../services/summary';
@@ -368,15 +369,18 @@ function MinimalAccountTile({
   index,
   selected,
   onSelect,
+  onLongPress,
   onToggleShield,
 }: {
   insight: AccountInsight;
   index: number;
   selected: boolean;
   onSelect: () => void;
+  onLongPress: () => void;
   onToggleShield: () => void;
 }) {
   const c = useColors();
+  const discreet = useDiscreet();
   const reduced = useReducedMotion();
   const a = insight.row.data;
   const showShield = insight.shielded && !a.isArchived;
@@ -415,6 +419,10 @@ function MinimalAccountTile({
           void Haptics.selectionAsync().catch(() => {});
           onSelect();
         }}
+        onLongPress={() => {
+          void Haptics.selectionAsync().catch(() => {});
+          onLongPress();
+        }}
         style={[
           styles.tileCard,
           {
@@ -446,7 +454,7 @@ function MinimalAccountTile({
           numberOfLines={1}
           style={[typography.hint, typography.numeric, { color: c.secondary, textAlign: 'center' }]}
         >
-          {money(a.balance)}
+          {displayMoney(a.balance, discreet)}
         </Text>
       </Pressable>
 
@@ -512,10 +520,11 @@ export function Wallet({ s }: { s: ReturnType<typeof recordsView> }) {
           AppState.currentState !== 'active'
         )
           return;
-        Gyroscope.setUpdateInterval(32);
+        Gyroscope.setUpdateInterval(64);
         const tilt = (v: number) =>
           withSpring(Math.min(4, Math.max(-4, v * 5)), { overshootClamping: true });
         sub = Gyroscope.addListener((event) => {
+          if (Math.abs(event.x) < 0.04 && Math.abs(event.y) < 0.04) return;
           x.value = tilt(event.x);
           y.value = tilt(event.y);
         });
@@ -622,16 +631,29 @@ export function Wallet({ s }: { s: ReturnType<typeof recordsView> }) {
           />
         ) : (
           <View style={styles.contentStack}>
-            {selected && <AccountSpotlightStage selected={selected} tiltX={x} tiltY={y} />}
-
             <View style={styles.grid}>
               {visible.map((insight, index) => (
                 <MinimalAccountTile
                   key={insight.id}
                   insight={insight}
                   index={index}
-                  selected={selected?.id === insight.id}
-                  onSelect={() => setSelectedId(insight.id)}
+                  selected={false}
+                  onSelect={() =>
+                    router.push({ pathname: '/account-ledger', params: { id: insight.id } })
+                  }
+                  onLongPress={() =>
+                    Alert.alert(insight.row.data.name, 'Account options', [
+                      {
+                        text: 'Edit account',
+                        onPress: () => editor('accounts', insight.id),
+                      },
+                      {
+                        text: insight.shielded ? 'Remove shield' : 'Protect from spendable',
+                        onPress: () => toggleShield(insight.row),
+                      },
+                      { text: 'Cancel', style: 'cancel' },
+                    ])
+                  }
                   onToggleShield={() => toggleShield(insight.row)}
                 />
               ))}
@@ -670,7 +692,7 @@ const styles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -731,7 +753,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   activityRow: {
-    minHeight: 44,
+    minHeight: 48,
     borderRadius: 10,
     paddingHorizontal: 10,
     flexDirection: 'row',

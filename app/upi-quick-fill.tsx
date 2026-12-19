@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   inlineToggle: {
-    minHeight: 32,
+    minHeight: 48,
     paddingHorizontal: 8,
     justifyContent: 'center',
   },

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { SymbolView } from 'expo-symbols';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { shift } from '../services/summary';
+import { toggleDiscreet, useDiscreet } from '../services/discreet';
 import { type, useColors } from '../theme/tokens';
 import { AppButton } from './kit';
 
@@ -15,19 +16,35 @@ function monthLabel(period: string, short = false) {
   return (short ? shortMonth : fullMonth).format(new Date(period + '-01T12:00:00'));
 }
 
-export function LedgerTopBar({ title, month, onSearch }: {
+export function LedgerTopBar({ title, month, onSearch, onBack }: {
   title: string;
   month?: MonthControl;
   onSearch?: () => void;
+  onBack?: () => void;
 }) {
   const c = useColors();
   const reduced = useReducedMotion();
+  const discreet = useDiscreet();
   const { width, fontScale } = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
   const stacked = width / fontScale < 320;
   return (
     <View style={[styles.bar, { borderColor: c.raised }]}>
       <View style={[styles.heading, stacked && styles.wrap]}>
+        {onBack && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            onPress={onBack}
+            style={({ pressed }) => [styles.action, { opacity: pressed ? 0.65 : 1 }]}
+          >
+            <SymbolView
+              name={{ ios: 'chevron.left', android: 'arrow_back' }}
+              size={21}
+              tintColor={c.ink}
+            />
+          </Pressable>
+        )}
         <Text accessibilityRole="header" style={[type.title, { color: c.ink }, stacked ? styles.full : styles.fill]}>{title}</Text>
         {month && (
           <Pressable accessibilityRole="button" accessibilityLabel={`Change month, ${monthLabel(month.period)}`}
@@ -38,6 +55,23 @@ export function LedgerTopBar({ title, month, onSearch }: {
               size={16} tintColor={c.secondary} />
           </Pressable>
         )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={discreet ? 'Show balances' : 'Hide balances'}
+          accessibilityState={{ selected: discreet }}
+          onPress={() => toggleDiscreet()}
+          style={({ pressed }) => [styles.action, { opacity: pressed ? 0.65 : 1 }]}
+        >
+          <SymbolView
+            name={
+              discreet
+                ? { ios: 'eye.slash', android: 'visibility_off' }
+                : { ios: 'eye', android: 'visibility' }
+            }
+            size={20}
+            tintColor={discreet ? c.champagne : c.secondary}
+          />
+        </Pressable>
         {onSearch && <Pressable accessibilityRole="button" accessibilityLabel="Search" onPress={onSearch}
           style={({ pressed }) => [styles.action, { opacity: pressed ? 0.65 : 1 }]}>
           <SymbolView name={{ ios: 'magnifyingglass', android: 'search' }} size={21} tintColor={c.ink} />

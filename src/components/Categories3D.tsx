@@ -765,10 +765,11 @@ export function CategoriesHub({ s }: { s: ReturnType<typeof entryView> }) {
           AppState.currentState !== 'active'
         )
           return;
-        Gyroscope.setUpdateInterval(32);
+        Gyroscope.setUpdateInterval(64);
         const clamp = (v: number) =>
           withSpring(Math.min(4, Math.max(-4, v * 5)), { overshootClamping: true });
         sub = Gyroscope.addListener((event) => {
+          if (Math.abs(event.x) < 0.04 && Math.abs(event.y) < 0.04) return;
           tiltX.value = clamp(event.x);
           tiltY.value = clamp(event.y);
         });

@@ -23,6 +23,10 @@ export default function Lock() {
   }
   useEffect(() => {
     function onActive(state: string | null | undefined) {
+      if (state === 'background') {
+        started.current = false;
+        return;
+      }
       if (state !== 'active' || started.current) return;
       started.current = true;
       verify();

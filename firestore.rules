@@ -19,48 +19,85 @@ service cloud.firestore {
             kind in ['accounts','categories','transactions','budgets','recurring','goals','ious','impulses'];
         }
         function validEntry(d) {
-          return d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
+          return d.keys().hasOnly(['type','amountPaise','monthKey','occurredAt','note','accountId','toAccountId','categoryId','recurringId','linkedExpenseId','deletedAt','revision','updatedAt'])
+            && d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
             && d.monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
-            && d.occurredAt is string && d.note is string && d.note.size() <= 500
-            && d.accountId is string && d.accountId.size() > 0
-            && ((d.type == 'transfer' && d.toAccountId is string && d.toAccountId != d.accountId && d.categoryId == null)
-              || (d.type in ['income','expense'] && d.categoryId is string && d.toAccountId == null))
+            && d.occurredAt is string && d.occurredAt.size() <= 64
+            && d.note is string && d.note.size() <= 500
+            && d.accountId is string && d.accountId.size() > 0 && d.accountId.size() <= 128
+            && ((d.type == 'transfer' && d.toAccountId is string && d.toAccountId.size() > 0 && d.toAccountId.size() <= 128 && d.toAccountId != d.accountId && d.categoryId == null)
+              || (d.type in ['income','expense'] && d.categoryId is string && d.categoryId.size() > 0 && d.categoryId.size() <= 128 && d.toAccountId == null))
+            && (!('recurringId' in d) || d.recurringId == null || (d.recurringId is string && d.recurringId.size() > 0 && d.recurringId.size() <= 128))
+            && (!('deletedAt' in d) || d.deletedAt == null || (d.deletedAt is int && d.deletedAt > 0))
             && (!('linkedExpenseId' in d) || d.linkedExpenseId == null || (d.type == 'income' && d.linkedExpenseId is string && d.linkedExpenseId.size() > 0 && d.linkedExpenseId.size() <= 128));
         }
         function validIou(d) {
-          return d.person is string && d.person.size() >= 1 && d.person.size() <= 100
+          return d.keys().hasOnly(['person','note','totalPaise','mySharePaise','owedPaise','accountId','categoryId','transactionId','status','settledAccountId','settledAt','createdAt','deletedAt','revision','updatedAt'])
+            && d.person is string && d.person.size() >= 1 && d.person.size() <= 100
             && d.note is string && d.note.size() <= 500
             && d.totalPaise is int && d.totalPaise > 0 && d.totalPaise <= 9007199254740991
             && d.mySharePaise is int && d.mySharePaise >= 0 && d.mySharePaise <= d.totalPaise
             && d.owedPaise is int && d.owedPaise > 0 && d.mySharePaise + d.owedPaise <= d.totalPaise
-            && d.accountId is string && d.accountId.size() > 0
-            && d.categoryId is string && d.categoryId.size() > 0
-            && (d.transactionId == null || d.transactionId is string)
-            && d.createdAt is string
+            && d.accountId is string && d.accountId.size() > 0 && d.accountId.size() <= 128
+            && d.categoryId is string && d.categoryId.size() > 0 && d.categoryId.size() <= 128
+            && (d.transactionId == null || (d.transactionId is string && d.transactionId.size() > 0 && d.transactionId.size() <= 128))
+            && d.createdAt is string && d.createdAt.size() <= 64
             && (d.deletedAt == null || (d.deletedAt is int && d.deletedAt > 0))
             && ((d.status == 'pending' && d.settledAccountId == null && d.settledAt == null)
-              || (d.status == 'settled' && d.settledAccountId is string && d.settledAccountId.size() > 0 && d.settledAt is string));
+              || (d.status == 'settled' && d.settledAccountId is string && d.settledAccountId.size() > 0 && d.settledAccountId.size() <= 128 && d.settledAt is string && d.settledAt.size() <= 64));
         }
         function validImpulse(d) {
-          return d.title is string && d.title.size() >= 1 && d.title.size() <= 100
+          return d.keys().hasOnly(['title','amountPaise','note','categoryId','createdAt','expiresAt','status','goalId','resolvedAt','deletedAt','revision','updatedAt'])
+            && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
             && d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
             && d.note is string && d.note.size() <= 500
-            && (d.categoryId == null || (d.categoryId is string && d.categoryId.size() > 0))
-            && d.createdAt is string && d.expiresAt is string
+            && (d.categoryId == null || (d.categoryId is string && d.categoryId.size() > 0 && d.categoryId.size() <= 128))
+            && d.createdAt is string && d.createdAt.size() <= 64
+            && d.expiresAt is string && d.expiresAt.size() <= 64
             && (d.deletedAt == null || (d.deletedAt is int && d.deletedAt > 0))
             && ((d.status == 'cooling' && d.goalId == null && d.resolvedAt == null)
-              || (d.status == 'skipped' && d.goalId is string && d.goalId.size() > 0 && d.resolvedAt is string)
-              || (d.status == 'bought' && d.goalId == null && d.resolvedAt is string));
+              || (d.status == 'skipped' && d.goalId is string && d.goalId.size() > 0 && d.goalId.size() <= 128 && d.resolvedAt is string && d.resolvedAt.size() <= 64)
+              || (d.status == 'bought' && d.goalId == null && d.resolvedAt is string && d.resolvedAt.size() <= 64));
         }
         function valid(d) {
-          return d.revision is string && d.revision.size() > 0 && d.updatedAt is int &&
-            ((kind == 'profile' && d.currency == 'INR' && d.schemaVersion == 1 && d.seededAt is int)
-            || (kind == 'accounts' && d.name is string && d.balance is int && d.openingBalance is int && d.isArchived is bool && (!('isProtected' in d) || d.isProtected is bool))
-            || (kind == 'categories' && d.kind in ['income','expense'] && d.name is string && d.usageCount is int)
+          return d.revision is string && d.revision.size() > 0 && d.revision.size() <= 128 && d.updatedAt is int &&
+            ((kind == 'profile'
+              && d.keys().hasOnly(['currency','theme','biometricLock','dailyReminderTime','streakCount','lastLogDate','seededAt','schemaVersion','revision','updatedAt'])
+              && d.currency == 'INR' && d.schemaVersion == 1 && d.seededAt is int
+              && d.theme in ['automatic','dark','light'] && d.biometricLock is bool
+              && (d.dailyReminderTime == null || (d.dailyReminderTime is string && d.dailyReminderTime.size() <= 16))
+              && d.streakCount is int && d.streakCount >= 0)
+            || (kind == 'accounts'
+              && d.keys().hasOnly(['name','type','openingBalance','balance','accentTheme','sortOrder','isArchived','isProtected','revision','updatedAt'])
+              && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
+              && d.type in ['bank','cash','wallet','emergency','investment']
+              && d.balance is int && d.openingBalance is int && d.isArchived is bool
+              && d.accentTheme is string && d.accentTheme.size() <= 64
+              && d.sortOrder is int && d.sortOrder >= 0
+              && (!('isProtected' in d) || d.isProtected is bool))
+            || (kind == 'categories'
+              && d.keys().hasOnly(['name','kind','icon','color','usageCount','isSystem','redirect','revision','updatedAt'])
+              && d.kind in ['income','expense']
+              && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
+              && d.usageCount is int && d.usageCount >= 0
+              && (!('redirect' in d) || (d.redirect is string && d.redirect.size() > 0 && d.redirect.size() <= 128)))
             || (kind == 'transactions' && validEntry(d))
-            || (kind == 'budgets' && id == d.monthKey + '_' + d.categoryId && d.limitPaise is int && d.limitPaise > 0)
-            || (kind == 'goals' && d.title is string && d.targetPaise is int && d.targetPaise > 0 && d.savedPaise is int && d.savedPaise >= 0)
-            || (kind == 'recurring' && d.title is string && d.amountPaise is int && d.amountPaise > 0 && d.dayOfMonth is int && d.dayOfMonth >= 1 && d.dayOfMonth <= 31)
+            || (kind == 'budgets'
+              && d.keys().hasOnly(['monthKey','categoryId','limitPaise','revision','updatedAt'])
+              && id == d.monthKey + '_' + d.categoryId && d.limitPaise is int && d.limitPaise > 0 && d.limitPaise <= 9007199254740991)
+            || (kind == 'goals'
+              && d.keys().hasOnly(['title','targetPaise','savedPaise','targetDate','color','icon','revision','updatedAt'])
+              && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
+              && d.targetPaise is int && d.targetPaise > 0 && d.targetPaise <= 9007199254740991
+              && d.savedPaise is int && d.savedPaise >= 0 && d.savedPaise <= 9007199254740991)
+            || (kind == 'recurring'
+              && d.keys().hasOnly(['title','type','amountPaise','accountId','categoryId','dayOfMonth','lastPaidMonth','isActive','frequency','revision','updatedAt'])
+              && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
+              && d.type in ['income','expense']
+              && d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
+              && d.dayOfMonth is int && d.dayOfMonth >= 1 && d.dayOfMonth <= 31
+              && d.isActive is bool
+              && (!('frequency' in d) || d.frequency in ['monthly','quarterly','annual']))
             || (kind == 'ious' && validIou(d))
             || (kind == 'impulses' && validImpulse(d)));
         }
@@ -69,7 +106,7 @@ service cloud.firestore {
         allow create, update: if owner() && known() && !exists(/databases/$(database)/documents/users/$(uid))
           && valid(request.resource.data);
         allow delete: if owner() && known() &&
-          (kind in ['budgets','goals','recurring'] || (recent() && exists(/databases/$(database)/documents/users/$(uid))));
+          (kind in ['accounts','budgets','goals','recurring'] || (recent() && exists(/databases/$(database)/documents/users/$(uid))));
       }
     }
   }

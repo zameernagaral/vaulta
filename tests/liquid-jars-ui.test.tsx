@@ -280,7 +280,7 @@ describe('Gyroscope Liquid-Fill Savings Jars UI', () => {
     const viewTree = await renderRouter('app', { initialUrl: '/liquid-jars' });
 
     await waitFor(() => expect(mockGyroAddListener).toHaveBeenCalled());
-    expect(mockGyroSetInterval).toHaveBeenCalledWith(32);
+    expect(mockGyroSetInterval).toHaveBeenCalledWith(64);
     expect(screen.getByText('Gyro live')).toBeTruthy();
 
     act(() => {

@@ -131,14 +131,19 @@ export async function commit(db: Firestore, uid: string, change: Change) {
   await runTransaction(db, async (tx) => {
     const before = (await tx.get(ref)).data();
     if (before?.revision === revision || (!before && data === null)) return;
-    // Merge only the preference so another device's streak survives an offline change.
+    // Merge only user preferences so another device's streak survives an offline change.
     if (kind === 'profile' && data && before) {
-      tx.update(ref, { theme: models.profile.parse(data).theme, ...stamp });
+      const parsed = models.profile.parse(data);
+      tx.update(ref, {
+        theme: parsed.theme,
+        dailyReminderTime: parsed.dailyReminderTime,
+        ...stamp,
+      });
       return;
     }
     if ((before?.revision ?? null) !== previous) throw Error('Revision conflict');
     if (data === null) {
-      if (!['budgets', 'goals', 'recurring'].includes(kind)) throw Error('Archive required');
+      if (!['accounts', 'budgets', 'goals', 'recurring'].includes(kind)) throw Error('Archive required');
       tx.delete(ref);
       return;
     }
@@ -171,11 +176,24 @@ export async function commit(db: Firestore, uid: string, change: Change) {
           }),
         );
       }
-      if (!before && next.recurringId) {
-        const bill = doc(root, 'recurring', next.recurringId);
-        const existing = (await tx.get(bill)).data();
-        if (!existing || existing.lastPaidMonth === next.monthKey) throw Error('Already paid');
-        writes.push(() => tx.update(bill, { lastPaidMonth: next.monthKey, ...stamp }));
+      if (next.recurringId) {
+        const prevTx = before ? models.transactions.parse(old) : null;
+        const activating = (!prevTx || !!prevTx.deletedAt) && !next.deletedAt;
+        const deactivating = !!prevTx && !prevTx.deletedAt && !!next.deletedAt;
+        if (activating || deactivating) {
+          const bill = doc(root, 'recurring', next.recurringId);
+          const existing = (await tx.get(bill)).data();
+          if (activating) {
+            if (!existing || existing.lastPaidMonth === next.monthKey) throw Error('Already paid');
+            const nextLastPaid =
+              !existing.lastPaidMonth || next.monthKey > existing.lastPaidMonth
+                ? next.monthKey
+                : existing.lastPaidMonth;
+            writes.push(() => tx.update(bill, { lastPaidMonth: nextLastPaid, ...stamp }));
+          } else if (deactivating && existing && existing.lastPaidMonth === next.monthKey) {
+            writes.push(() => tx.update(bill, { lastPaidMonth: null, ...stamp }));
+          }
+        }
       }
       if (!before) {
         const profile = doc(root, 'profile', 'settings');

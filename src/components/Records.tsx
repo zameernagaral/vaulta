@@ -1,18 +1,37 @@
-import { memo, startTransition, useCallback, useMemo, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useDeferredValue, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { router, useIsFocused } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  ZoomIn,
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { SEARCH_PRESETS, type SearchPresetId } from '../services/search';
+import { displayMoney, useDiscreet } from '../services/discreet';
+import { extractTags } from '../services/tags';
 import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
 import { money, entryView, recordsView, recordsInsights, type Summary } from '../services/summary';
@@ -183,103 +202,177 @@ const WhisperActionPill = memo(function WhisperActionPill({
   );
 });
 
-/** Memoized 3D Hero Stage — isolated so filter switches never re-render the 3D sculpture. */
+/** Minimalist 3D Hick's Law Hero + 3-Keycap Dock: UPI Fill, Who Owes Me, and Accounts. */
 const RecordsHeroStage = memo(function RecordsHeroStage({ s }: { s: ReturnType<typeof recordsView> }) {
   const focused = useIsFocused();
   const c = useColors();
+  const discreet = useDiscreet();
   const { tiltX, tiltY } = useRecordsGyroTilt(true);
-  const netPaise = s.income - s.expense;
   const mood: LedgerMood =
-    s.records.length === 0 ? 'neutral' : netPaise >= 0 ? 'surplus' : 'deficit';
+    s.records.length === 0 ? 'neutral' : s.income >= s.expense ? 'surplus' : 'deficit';
+
+  const dockTiles: ShortcutTile[] = [
+    {
+      key: 'upi',
+      title: 'UPI Fill',
+      sub: 'From clipboard',
+      hint: 'Quick-fill from UPI clipboard or share',
+      icon: <UpiPrism3D size={34} animate={false} />,
+      onPress: () => router.push('/upi-quick-fill'),
+    },
+    {
+      key: 'ious',
+      title: 'Who Owes Me',
+      sub: 'Track splits',
+      hint: 'View pending IOUs',
+      icon: <SplitCoin3D size={34} animate={false} />,
+      onPress: () => router.push('/ious'),
+    },
+    {
+      key: 'accounts',
+      title: 'Accounts',
+      sub: 'See balances',
+      hint: 'Open accounts and balances',
+      icon: <VaultShield3D size={34} active={s.spendable.protectedCount > 0} animate={false} />,
+      onPress: () => router.navigate('/accounts'),
+    },
+  ];
 
   return (
-    <RecordsSectionTransition delay={0} style={styles.framelessStage}>
-      <RecordsVaultHero3D mood={mood} tiltX={tiltX} tiltY={tiltY} size={72} animate={focused} />
-      <View style={styles.stageNumbers}>
-        <Text style={[typography.hint, { color: c.secondary }]}>Net cash flow</Text>
-        <Amount hero value={netPaise} align="center" />
-        <Text style={[typography.hint, { color: c.secondary, textAlign: 'center' }]}>
-          {`+${money(s.income)} in  ·  −${money(s.expense)} out`}
+    <RecordsSectionTransition delay={0} style={{ gap: 16 }}>
+      <View style={styles.framelessStage}>
+        <RecordsVaultHero3D mood={mood} tiltX={tiltX} tiltY={tiltY} size={64} animate={focused} />
+        <Text style={[typography.hint, typography.numeric, { color: c.secondary, textAlign: 'center' }]}>
+          {`Out ${displayMoney(s.expense, discreet)}  ·  In ${displayMoney(s.income, discreet)}`}
         </Text>
-        <View style={styles.stageBarWrap}>
-          <AnimatedCashflowBar income={s.income} expense={s.expense} />
-        </View>
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Manage account shields"
-        onPress={() => {
-          void Haptics.selectionAsync().catch(() => {});
-          router.navigate('/accounts');
-        }}
-        style={({ pressed }) => [
-          styles.spendableStrip,
-          { borderTopColor: c.raised, opacity: pressed ? 0.72 : 1 },
-        ]}
-      >
-        <View style={styles.spendableLeft}>
-          <VaultShield3D size={28} active={s.spendable.protectedCount > 0} animate={false} />
-          <View style={{ flex: 1 }}>
-            <Text style={[typography.hint, { color: c.ink, fontWeight: '600' }]}>
-              Spendable cash
-            </Text>
-            <Text numberOfLines={1} style={[typography.tab, { color: c.secondary }]}>
-              {s.spendable.protectedCount > 0
-                ? `${s.spendable.protectedCount} protected (${money(s.spendable.protectedBalancePaise)}) excluded`
-                : 'All active accounts'}
-            </Text>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {dockTiles.map((tile, idx) => (
+          <View key={tile.key} style={{ flex: 1 }}>
+            <ShortcutTileCard tile={tile} index={idx} />
           </View>
-        </View>
-        <Amount value={s.spendable.spendableBalancePaise} />
-      </Pressable>
+        ))}
+      </View>
     </RecordsSectionTransition>
   );
 });
 
-/** Memoized Quick-Action Strip — static 3D emblems keep scroll frame-times rock solid. */
+type ShortcutTile = {
+  key: string;
+  title: string;
+  sub: string;
+  hint: string;
+  accent?: boolean;
+  icon: React.ReactNode;
+  onPress: () => void;
+};
+
+/** 3D shortcut tile: staggered spring entrance, perspective tilt + lift on press, floating emblem. */
+const ShortcutTileCard = memo(function ShortcutTileCard({ tile, index }: { tile: ShortcutTile; index: number }) {
+  const c = useColors();
+  const reduced = useReducedMotion();
+  const enter = useSharedValue(reduced ? 1 : 0);
+  const press = useSharedValue(0);
+  const bob = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduced) return;
+    enter.value = withDelay(index * 60, withSpring(1, { damping: 14, stiffness: 150 }));
+    return () => {
+      cancelAnimation(enter);
+    };
+  }, [enter, index, reduced]);
+
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [
+      { perspective: 600 },
+      { translateY: (1 - enter.value) * 18 },
+      { scale: (0.9 + 0.1 * enter.value) * (1 - 0.05 * press.value) },
+      { rotateX: `${press.value * 8}deg` },
+      { rotateY: `${(1 - enter.value) * -25 + press.value * -6}deg` },
+    ],
+  }));
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -3 * bob.value }, { scale: 1 + 0.12 * press.value }],
+  }));
+
+  return (
+    <Animated.View style={cardStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={tile.hint}
+        onPressIn={() => { if (!reduced) press.value = withSpring(1, { damping: 12, stiffness: 260 }); }}
+        onPressOut={() => { if (!reduced) press.value = withSpring(0, { damping: 10, stiffness: 180 }); }}
+        onPress={() => {
+          void Haptics.selectionAsync().catch(() => {});
+          tile.onPress();
+        }}
+        style={[
+          styles.shortcutTile,
+          { backgroundColor: c.metal, borderColor: tile.accent ? c.champagne : c.raised },
+        ]}
+      >
+        <View style={[styles.shortcutGlow, { backgroundColor: tile.accent ? c.champagne : c.raised }]} />
+        <Animated.View style={[styles.shortcutIcon, iconStyle]}>{tile.icon}</Animated.View>
+        <Text numberOfLines={1} style={[typography.hint, { color: tile.accent ? c.champagne : c.ink, fontWeight: '700' }]}>
+          {tile.title}
+        </Text>
+        <Text numberOfLines={2} style={[typography.tab, { color: c.secondary }]}>{tile.sub}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+});
+
+/** Memoized shortcut rail: big, labelled, tappable tiles with a one-line description each. */
 const WhisperQuickActions = memo(function WhisperQuickActions({ s }: { s: ReturnType<typeof recordsInsights> }) {
+  const c = useColors();
+  const tiles: ShortcutTile[] = [];
+  if (isFirstOfMonth()) {
+    tiles.push({
+      key: 'wrapped', title: `${formatMonthLabel(defaultWrappedPeriod(s.period))} Wrapped`,
+      sub: 'Your monthly recap', hint: 'Open Monthly Money Wrapped recap', accent: true,
+      icon: <WrappedDeckEmblem3D size={44} animate={false} />, onPress: () => router.push('/money-wrapped'),
+    });
+  }
+  tiles.push(
+    {
+      key: 'add', title: 'Add entry', sub: 'Log spend or income',
+      hint: 'Add a new entry', accent: true,
+      icon: <SplitCoin3D size={44} animate={false} />, onPress: () => router.push('/quick-add'),
+    },
+    {
+      key: 'upi', title: 'Paste UPI', sub: 'Fill from copied text',
+      hint: 'Fill transaction from copied UPI snippet', accent: true,
+      icon: <UpiPrism3D size={44} active animate={false} />, onPress: () => router.push('/upi-quick-fill'),
+    },
+    {
+      key: 'checkin', title: '10 PM Check-In',
+      sub: s.checkin.enabled ? 'Reminder is on' : 'Tap to set reminder',
+      hint: 'Configure 10 PM daily check-in reminder', accent: s.checkin.enabled,
+      icon: <CheckinBellEmblem3D size={44} active={s.checkin.enabled} animate={false} />,
+      onPress: () => router.push('/daily-checkin'),
+    },
+    {
+      key: 'ious', title: 'IOUs',
+      sub: s.ious.pendingTotalPaise > 0 ? `${money(s.ious.pendingTotalPaise)} pending` : 'Who owes me',
+      hint: 'View IOUs', accent: s.ious.pendingTotalPaise > 0,
+      icon: <SplitCoin3D size={44} animate={false} />, onPress: () => router.push('/ious'),
+    },
+  );
   return (
     <RecordsSectionTransition delay={25}>
+      <Text style={[typography.hint, styles.shortcutHeading, { color: c.secondary }]}>Shortcuts</Text>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={136}
+        snapToAlignment="start"
         contentContainerStyle={styles.whisperStrip}
       >
-        {isFirstOfMonth() && (
-          <WhisperActionPill
-            label={`${formatMonthLabel(defaultWrappedPeriod(s.period))} Wrapped`}
-            hintLabel="Open Monthly Money Wrapped recap"
-            accent
-            icon={<WrappedDeckEmblem3D size={24} animate={false} />}
-            onPress={() => router.push('/money-wrapped')}
-          />
-        )}
-        <WhisperActionPill
-          label="Paste UPI"
-          hintLabel="Fill transaction from copied UPI snippet"
-          accent
-          icon={<UpiPrism3D size={24} active animate={false} />}
-          onPress={() => router.push('/upi-quick-fill')}
-        />
-        <WhisperActionPill
-          label="10 PM Check-In"
-          hintLabel="Configure 10 PM daily check-in reminder"
-          accent={s.checkin.enabled}
-          icon={<CheckinBellEmblem3D size={24} active={s.checkin.enabled} animate={false} />}
-          onPress={() => router.push('/daily-checkin')}
-        />
-        <WhisperActionPill
-          label={
-            s.ious.pendingTotalPaise > 0
-              ? `IOUs · ${money(s.ious.pendingTotalPaise)}`
-              : 'Who owes me'
-          }
-          hintLabel="View IOUs"
-          accent={s.ious.pendingTotalPaise > 0}
-          icon={<SplitCoin3D size={24} animate={false} />}
-          onPress={() => router.push('/ious')}
-        />
+        {tiles.map((tile, i) => <ShortcutTileCard key={tile.key} tile={tile} index={i} />)}
       </ScrollView>
     </RecordsSectionTransition>
   );
@@ -531,6 +624,18 @@ const EntryRow = memo(function EntryRow({
           onPress: () => {
             try {
               ledger.save('transactions', { ...t, deletedAt: Date.now() }, id);
+              if (t.type === 'expense') {
+                for (const row of ledger.cache.list('transactions')) {
+                  if (!row.data.deletedAt && row.data.type === 'income' && row.data.linkedExpenseId === id) {
+                    ledger.save('transactions', { ...row.data, linkedExpenseId: null }, row.id);
+                  }
+                }
+                for (const iou of ledger.cache.list('ious')) {
+                  if (!iou.data.deletedAt && iou.data.transactionId === id) {
+                    ledger.save('ious', { ...iou.data, deletedAt: Date.now() }, iou.id);
+                  }
+                }
+              }
               setExpanded(false);
             } catch {
               Alert.alert('Could not delete entry. Try again.');
@@ -543,12 +648,44 @@ const EntryRow = memo(function EntryRow({
 
   const renderRightActions = useCallback(
     () => (
-      <View style={styles.swipeActions}>
-        <AppButton label="Edit" onPress={edit} />
-        <AppButton label="Delete" onPress={remove} />
+      <View style={[styles.swipeActions, { backgroundColor: c.canvas }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit"
+          onPress={edit}
+          style={({ pressed }) => ({
+            minWidth: 64,
+            minHeight: 48,
+            paddingHorizontal: 14,
+            borderRadius: radius.card,
+            backgroundColor: c.champagne,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.78 : 1,
+          })}
+        >
+          <Text style={[typography.hint, { color: c.canvas, fontWeight: '700' }]}>Edit</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete"
+          onPress={remove}
+          style={({ pressed }) => ({
+            minWidth: 68,
+            minHeight: 48,
+            paddingHorizontal: 14,
+            borderRadius: radius.card,
+            backgroundColor: c.coral,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.78 : 1,
+          })}
+        >
+          <Text style={[typography.hint, { color: '#FFFFFF', fontWeight: '700' }]}>Delete</Text>
+        </Pressable>
       </View>
     ),
-    [edit, remove],
+    [c.canvas, c.champagne, c.coral, edit, remove],
   );
 
   const expenseLink = t.type === 'expense' ? s.cashback.byExpense.get(id) : undefined;
@@ -597,13 +734,20 @@ const EntryRow = memo(function EntryRow({
     .filter(Boolean)
     .join(' · ');
 
+  const discreet = useDiscreet();
+
   return (
-    <Swipeable renderRightActions={renderRightActions}>
+    <Swipeable
+      renderRightActions={renderRightActions}
+      overshootRight={false}
+      friction={2}
+      rightThreshold={40}
+    >
       <View
         style={[
           styles.entryRowWrap,
           {
-            backgroundColor: expanded ? c.metal : 'transparent',
+            backgroundColor: expanded ? c.metal : c.canvas,
             borderBottomColor: c.raised,
           },
         ]}
@@ -634,8 +778,9 @@ const EntryRow = memo(function EntryRow({
                   { color: amountTone, fontWeight: '700' },
                 ]}
               >
-                {t.type === 'expense' ? '−' : t.type === 'income' ? '+' : '↔'}
-                {money(t.amountPaise)}
+                {discreet
+                  ? displayMoney(t.amountPaise, true)
+                  : `${t.type === 'expense' ? '−' : t.type === 'income' ? '+' : '↔'}${money(t.amountPaise)}`}
               </Text>
             </View>
             <Text numberOfLines={1} style={[typography.hint, { color: c.secondary }]}>
@@ -686,10 +831,22 @@ const RecordsTools = memo(function RecordsTools({ entry, cardWidth }: {
 });
 
 export function RecordsFeed({ header }: { header: React.ReactElement | null }) {
-  const { cache } = useLedger();
+  const ledger = useLedger();
+  const { cache } = ledger;
   const s = recordsView(cache);
   const pending = cache.pendingIds();
-  return <RecordsFeedBody header={header} s={s} pending={pending} />;
+  const onRefresh = useCallback(() => {
+    void ledger.sync();
+  }, [ledger]);
+  return (
+    <RecordsFeedBody
+      header={header}
+      s={s}
+      pending={pending}
+      refreshing={ledger.status === 'Syncing…'}
+      onRefresh={onRefresh}
+    />
+  );
 }
 
 /**
@@ -700,10 +857,14 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
   header,
   s,
   pending,
+  refreshing,
+  onRefresh,
 }: {
   header: React.ReactElement | null;
   s: ReturnType<typeof recordsView>;
   pending: Set<string>;
+  refreshing: boolean;
+  onRefresh: () => void;
 }) {
   const c = useColors();
   const { width } = useWindowDimensions();
@@ -787,44 +948,13 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
 
   const listHeader = useMemo(
     () => (
-      <View style={{ gap: 20, marginBottom: 12 }}>
+      <View style={{ gap: 16, marginBottom: 10 }}>
         {header}
         <RecordsHeroStage s={s} />
-        <View style={[styles.filterHeader, { borderColor: c.raised }]}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: panel === 'filter' }}
-            accessibilityLabel={`Filter entries, ${kindFilter || 'all'}`}
-            onPress={() => setPanel(current => current === 'filter' ? null : 'filter')}
-            style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.65 : 1 }]}>
-            <Text style={[typography.body, { color: c.ink, fontWeight: '600' }]}>
-              {kindFilter ? FILTER_ITEMS.find(([id]) => id === kindFilter)?.[1] : 'All entries'}
-            </Text>
-            <Text style={{ color: c.secondary }}>{panel === 'filter' ? '▴' : '▾'}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: panel === 'tools' }}
-            accessibilityLabel="Tools & insights" onPress={() => setPanel(current => current === 'tools' ? null : 'tools')}
-            style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.65 : 1 }]}>
-            <Text style={[typography.hint, { color: c.secondary }]}>Tools &amp; insights</Text>
-            <Text style={{ color: c.secondary }}>{panel === 'tools' ? '−' : '+'}</Text>
-          </Pressable>
-        </View>
-        {panel === 'filter' && (
-          <MinimalFilterStrip value={kindFilter} onChange={handleFilterChange} items={FILTER_ITEMS} />
-        )}
-        {panel === 'tools' && <RecordsTools entry={s} cardWidth={pulseCardWidth} />}
+        <MinimalFilterStrip value={kindFilter} onChange={handleFilterChange} items={FILTER_ITEMS} />
       </View>
     ),
-    [
-      c.champagne,
-      c.secondary,
-      handleFilterChange,
-      header,
-      kindFilter,
-      pulseCardWidth,
-      panel,
-      c.ink,
-      c.raised,
-      s,
-    ],
+    [handleFilterChange, header, kindFilter, s],
   );
 
   const listEmpty = useMemo(
@@ -853,6 +983,13 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
       renderItem={renderItem}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={listEmpty}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={c.champagne}
+        />
+      }
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}
       showsVerticalScrollIndicator={false}
       initialNumToRender={10}
@@ -866,29 +1003,52 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
 
 export function SearchResults() {
   const { cache } = useLedger();
-  return <SearchFilters s={entryView(cache)} pending={cache.pendingIds()} />;
+  const s = useMemo(() => entryView(cache), [cache]);
+  const allRecords = useMemo(
+    () =>
+      (cache.allTransactions?.() ?? s.records)
+        .filter((r) => !r.data.deletedAt)
+        .sort((a, b) => b.data.occurredAt.localeCompare(a.data.occurredAt)),
+    [cache, s.records],
+  );
+  const pending = useMemo(() => cache.pendingIds(), [cache]);
+  return <SearchFilters s={s} allRecords={allRecords} pending={pending} />;
 }
 
 // Pre-indexes records once so typing filters with zero Date/string allocations per keystroke.
-function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pending: Set<string> }) {
+function SearchFilters({
+  s,
+  allRecords,
+  pending,
+}: {
+  s: ReturnType<typeof entryView>;
+  allRecords: ReturnType<typeof entryView>['records'];
+  pending: Set<string>;
+}) {
   const c = useColors();
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('');
   const [category, setCategory] = useState('');
   const [kind, setKind] = useState<KindFilter>('');
+  const [preset, setPreset] = useState<SearchPresetId | null>(null);
+  const [allMonths, setAllMonths] = useState(false);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [showMore, setShowMore] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [limit, setLimit] = useState(40);
 
+  const sourceRecords = allMonths ? allRecords : s.records;
   const indexed = useMemo(
     () =>
-      s.records.map((row) => {
+      sourceRecords.map((row) => {
         const t = row.data;
         return {
           row,
           date: localDate(new Date(t.occurredAt)),
           timeStr: formatShortTime(t.occurredAt),
           resolvedCategory: s.resolve(t.categoryId ?? ''),
+          hasTag: extractTags(t.note).length > 0,
           haystack: [
             t.note,
             s.account(t.accountId),
@@ -899,7 +1059,7 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
             .toLowerCase(),
         };
       }),
-    [s],
+    [s, sourceRecords],
   );
 
   const invalid =
@@ -912,10 +1072,16 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
     ) ||
     (start && end && start > end);
 
-  const term = query.trim().toLowerCase();
+  // Deferred: keystrokes stay instant while the list re-filters at low priority.
+  const term = useDeferredValue(query).trim().toLowerCase();
   const matches = useMemo(
     () =>
-      indexed.filter(({ row: { data: t }, date, resolvedCategory, haystack }) => {
+      indexed.filter(({ row: { data: t }, date, resolvedCategory, hasTag, haystack }) => {
+        if (preset === 'big' && (t.type !== 'expense' || t.amountPaise < 100000)) return false;
+        if (preset === 'upi' && !/upi|gpay|phonepe|paytm/i.test(haystack)) return false;
+        if (preset === 'cashback' && !t.linkedExpenseId && !/cashback|refund/i.test(t.note))
+          return false;
+        if (preset === 'tagged' && !hasTag) return false;
         return (
           (!start || date >= start) &&
           (!end || date <= end) &&
@@ -925,11 +1091,11 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
           (!term || haystack.includes(term))
         );
       }),
-    [account, category, end, indexed, kind, start, term],
+    [account, category, end, indexed, kind, preset, start, term],
   );
 
   const extraFilterCount = [account, category, start, end].filter(Boolean).length;
-  const hasAnyFilter = Boolean(query || kind || extraFilterCount > 0);
+  const hasAnyFilter = Boolean(query || kind || preset || allMonths || extraFilterCount > 0);
   const matchedNet = useMemo(
     () =>
       matches.reduce((sum, { row: { data: t } }) => {
@@ -941,30 +1107,106 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
   );
 
   return (
-    <View style={{ gap: 14 }}>
-      <AppInput
-        label={'Search ' + s.period}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Category, account or note"
-      />
+    <View style={{ gap: 18 }}>
+      <Animated.View entering={FadeInDown.duration(200)}>
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: c.metal, borderColor: searchFocused ? c.champagne : c.raised },
+          ]}
+        >
+          <SearchLens3D size={30} />
+          <TextInput
+            accessibilityLabel={'Search ' + s.period}
+            value={query}
+            onChangeText={setQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder={allMonths ? 'Search all cached months' : `Search ${s.period}`}
+            placeholderTextColor={c.secondary}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            clearButtonMode="never"
+            style={[typography.body, styles.searchInput, { color: c.ink }]}
+          />
+          {query ? (
+            <Animated.View entering={ZoomIn.duration(160)}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search text"
+                hitSlop={12}
+                onPress={() => setQuery('')}
+                style={[styles.clearBtn, { backgroundColor: c.raised }]}
+              >
+                <Text style={[typography.hint, { color: c.ink, fontWeight: '700' }]}>✕</Text>
+              </Pressable>
+            </Animated.View>
+          ) : null}
+        </View>
+      </Animated.View>
 
       <MinimalFilterStrip value={kind} onChange={setKind} items={SEARCH_TYPE_ITEMS} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: allMonths }}
+          onPress={() => setAllMonths((v) => !v)}
+          style={{
+            minHeight: 40,
+            paddingHorizontal: 12,
+            borderRadius: 999,
+            justifyContent: 'center',
+            backgroundColor: allMonths ? c.champagne : c.raised,
+          }}
+        >
+          <Text style={[typography.hint, { color: allMonths ? c.canvas : c.ink, fontWeight: '600' }]}>
+            {allMonths ? 'All months' : s.period}
+          </Text>
+        </Pressable>
+        {SEARCH_PRESETS.map((p) => {
+          const active = preset === p.id;
+          return (
+            <Pressable
+              key={p.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => setPreset(active ? null : p.id)}
+              style={{
+                minHeight: 40,
+                paddingHorizontal: 12,
+                borderRadius: 999,
+                justifyContent: 'center',
+                backgroundColor: active ? c.champagne : c.raised,
+              }}
+            >
+              <Text style={[typography.hint, { color: active ? c.canvas : c.secondary, fontWeight: '600' }]}>
+                {p.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
-      <Row>
-        <AppButton
-          label={
-            showMore
+      <View style={styles.quietRow}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowMore((prev) => !prev)}
+          hitSlop={10}
+        >
+          <Text style={[typography.hint, { color: c.secondary, fontWeight: '600' }]}>
+            {showMore
               ? 'Hide filters'
               : extraFilterCount > 0
                 ? `More filters (${extraFilterCount})`
-                : 'More filters'
-          }
-          onPress={() => setShowMore((prev) => !prev)}
-        />
+                : 'More filters'}
+          </Text>
+        </Pressable>
         {hasAnyFilter && (
-          <AppButton
-            label="Clear filters"
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear filters"
+            hitSlop={10}
             onPress={() => {
               setQuery('');
               setKind('');
@@ -973,9 +1215,11 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
               setStart('');
               setEnd('');
             }}
-          />
+          >
+            <Text style={[typography.hint, { color: c.champagne, fontWeight: '600' }]}>Reset</Text>
+          </Pressable>
         )}
-      </Row>
+      </View>
 
       {showMore && (
         <View
@@ -1024,21 +1268,28 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
 
           {matches.length ? (
             <View>
-              {matches.map(({ row, timeStr }) => (
-                <EntryRow
-                  key={row.id}
-                  s={s}
-                  row={row}
-                  pending={pending.has(row.id)}
-                  timeStr={timeStr}
-                />
+              {matches.slice(0, limit).map(({ row, timeStr }, i) => (
+                <RecordsEntryTransition key={row.id} index={i}>
+                  <EntryRow s={s} row={row} pending={pending.has(row.id)} timeStr={timeStr} />
+                </RecordsEntryTransition>
               ))}
+              {matches.length > limit && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setLimit((n) => n + 40)}
+                  style={styles.quietRow}
+                >
+                  <Text style={[typography.hint, { color: c.champagne, fontWeight: '600' }]}>
+                    {`Show more (${matches.length - limit})`}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           ) : (
-            <View style={styles.emptyStage}>
+            <Animated.View entering={FadeIn.duration(180)} style={styles.emptyStage}>
               <SearchLens3D size={64} />
               <Label>No matching entries this month.</Label>
-            </View>
+            </Animated.View>
           )}
         </>
       )}
@@ -1047,6 +1298,24 @@ function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pendin
 }
 
 const styles = StyleSheet.create({
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 54,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: radius.control,
+  },
+  searchInput: { flex: 1, minHeight: 48 },
+  clearBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quietRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   framelessStage: {
     alignItems: 'center',
     paddingTop: 4,
@@ -1083,6 +1352,13 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 2,
   },
+  shortcutHeading: { opacity: 0.7, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6, textTransform: 'uppercase' },
+  shortcutTile: {
+    width: '100%', minHeight: 108, padding: 12, gap: 4, borderRadius: 18, borderWidth: 1,
+    borderBottomWidth: 4, overflow: 'hidden',
+  },
+  shortcutGlow: { position: 'absolute', top: -28, right: -28, width: 84, height: 84, borderRadius: 42, opacity: 0.18 },
+  shortcutIcon: { height: 40, justifyContent: 'center', marginBottom: 2 },
   whisperPill: {
     flexDirection: 'row',
     alignItems: 'center',

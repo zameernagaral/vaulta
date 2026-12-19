@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
       - run: npx --yes expo-doctor@1.21.9
       - name: Scan Git history with Gitleaks
         run: |

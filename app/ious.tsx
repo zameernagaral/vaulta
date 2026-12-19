@@ -230,7 +230,7 @@ export default function IousScreen() {
                   },
                 ]}
               >
-                <Text style={[typography.body, { color: '#1A1305', fontWeight: '700' }]}>
+                <Text style={[typography.body, { color: c.canvas, fontWeight: '700' }]}>
                   Settle all · {money(activePersonTotal)}
                 </Text>
               </Pressable>
@@ -258,7 +258,7 @@ export default function IousScreen() {
                 },
               ]}
             >
-              <Text style={[typography.body, { color: '#1A1305', fontWeight: '700' }]}>
+              <Text style={[typography.body, { color: c.canvas, fontWeight: '700' }]}>
                 {totalCount === 0 ? 'Split a bill' : '+ New split'}
               </Text>
             </Pressable>
@@ -402,6 +402,8 @@ export default function IousScreen() {
                       ? (accountNameMap.get(item.settledAccountId) ?? 'Account')
                       : undefined
                   }
+                  disabled={!!settling}
+                  onDelete={handleDelete}
                 />
               ))
             ) : (
@@ -431,7 +433,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   quietFooterBtn: {
-    minHeight: 44,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -440,7 +442,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   personLink: {
-    minHeight: 40,
+    minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: 4,
   },

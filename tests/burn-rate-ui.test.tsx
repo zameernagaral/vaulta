@@ -128,7 +128,7 @@ test('Minimalist /burn-rate single stage switches Monthly/Category, opens Adjust
 
   expect(await screen.findByText('MONTHLY · DAY 18 OF 31')).toBeTruthy();
   expect(screen.getByText('Safe to spend / day')).toBeTruthy();
-  expect(screen.getByText('On pace · Runs out in 13 days')).toBeTruthy();
+  expect(screen.getByText('On pace · Lasts all month')).toBeTruthy();
   expect(screen.getByText('Inspect Food')).toBeTruthy();
 
   // Switch to Groceries via horizontal target switcher
@@ -225,22 +225,12 @@ test('Burn-rate sheet renders cleanly with reduced motion enabled', async () => 
   expect(await screen.findByText('MONTHLY · DAY 18 OF 31')).toBeTruthy();
 });
 
-test('Records and Budgets tabs render upgraded pace cards and open /burn-rate', async () => {
+test('Budgets tab renders upgraded pace card and opens /burn-rate', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-12-18T12:00:00.000Z'));
   seedPaceData();
 
-  await renderRouter('app');
-  await fireEvent.press(await screen.findByLabelText('Tools & insights'));
-
-  expect(
-    await screen.findByText('Day 18 of 31 (58%), 74% of Food budget used'),
-  ).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('Open burn-rate pace breakdown'));
-  expect(await screen.findByText('Burn-rate pace')).toBeTruthy();
-
-  await fireEvent.press(screen.getByText('Close'));
-  await fireEvent.press(await screen.findByText('Budgets'));
+  await renderRouter('app', { initialUrl: '/(tabs)/budgets' });
   expect(
     await screen.findByText('Day 18 of 31 (58%), 57% of monthly budget used'),
   ).toBeTruthy();

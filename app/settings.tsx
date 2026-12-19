@@ -1,42 +1,30 @@
 import Constants from 'expo-constants';
+import * as Haptics from 'expo-haptics';
+import { SettingsGear3D, SettingsRow } from '../src/components/SettingsModels3D';
 import { lockHelp } from '../src/services/deviceSettings';
-import { exportLedger, SharingUnavailable } from '../src/services/export';
-import { Choices, Label, Row } from '../src/components/ui';
-import { view } from '../src/services/summary';
+import { Choices, Label } from '../src/components/ui';
+import { summarizeCheckin } from '../src/services/checkin';
+import Animated, { FadeInDown, FadeOutUp, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, Text } from 'react-native';
+import { Alert, Switch, Text } from 'react-native';
+import { DeleteAccountPanel } from '../src/components/DeleteAccountPanel';
 import { BottomSheet } from '../src/components/BottomSheet';
-import { AppButton, AppInput, EmptyState } from '../src/components/kit';
 import { useSession } from '../src/services/navigation';
 import { useColors } from '../src/theme/tokens';
 import { router, usePreventRemove } from 'expo-router';
 
 export default function Settings() {
   const { ledger, signOut, erase, toggleLock, lockEnabled, theme } = useSession();
-  const summary = useMemo(() => (ledger ? view(ledger.cache) : null), [ledger]);
-  const checkin = summary?.checkin;
+  const checkin = useMemo(() => (ledger ? summarizeCheckin(ledger.cache) : null), [ledger]);
   const [deleting, setDeleting] = useState(false);
+  const [more, setMore] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [errorTick, setErrorTick] = useState(0);
   const c = useColors();
+  const reduced = useReducedMotion();
   usePreventRemove(busy, () => {});
-  async function share(csv: boolean) {
-    if (!ledger || busy) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      await exportLedger(ledger, csv);
-    } catch (error) {
-      setMessage(
-        error instanceof SharingUnavailable
-          ? 'Sharing is unavailable on this device.'
-          : 'Could not export. Check your connection and finish syncing before trying again.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
   async function run(remove: boolean) {
     if (busy) return;
     setBusy(true);
@@ -45,6 +33,7 @@ export default function Settings() {
       if (remove) await erase(password);
       else await signOut();
     } catch {
+      setErrorTick((n) => n + 1);
       setMessage(
         remove
           ? 'Deletion incomplete. Check your password and connection, then retry. Some data may already have been removed.'
@@ -66,7 +55,8 @@ export default function Settings() {
         ) : undefined
       }
     >
-      <Label heading>Appearance</Label>
+      <SettingsGear3D size={48} />
+
       <Choices
         wrap
         items={[
@@ -83,6 +73,7 @@ export default function Settings() {
           )
             return;
           try {
+            Haptics.selectionAsync().catch(() => {});
             ledger.setTheme(choice);
             setMessage('');
           } catch {
@@ -90,111 +81,108 @@ export default function Settings() {
           }
         }}
       />
-      <Label heading>Device lock</Label>
-      <Label small>Use your fingerprint or screen lock when you open Vaulta or return to it.</Label>
-      <AppButton
-        label={lockEnabled ? 'Disable device lock' : 'Enable device lock'}
-        disabled={busy}
-        onPress={async () => {
-          setBusy(true);
-          try {
-            await toggleLock();
-          } catch {
-            lockHelp();
-          } finally {
-            setBusy(false);
-          }
-        }}
+
+      <SettingsRow
+        index={0}
+        label="Device lock"
+        right={
+          <Switch
+            accessibilityLabel="Device lock"
+            value={lockEnabled}
+            disabled={busy}
+            trackColor={{ true: c.champagne, false: c.raised }}
+            onValueChange={async () => {
+              setBusy(true);
+              try {
+                await toggleLock();
+              } catch {
+                lockHelp();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        }
       />
-      <Label heading>Daily check-in</Label>
-      <Label small>
-        {checkin?.enabled
-          ? `Scheduled for ${checkin.formattedTime} daily. Opens straight to Quick Entry.`
-          : 'Nightly reminder to log today’s spends.'}
-      </Label>
-      <AppButton
-        label={checkin?.enabled ? `Check-in · ${checkin.formattedTime}` : 'Set up 10 PM check-in'}
+      <SettingsRow
+        index={1}
+        label="Daily check-in"
+        value={checkin?.enabled ? checkin.formattedTime : undefined}
+        right={
+          checkin?.enabled ? undefined : (
+            <Text style={{ color: c.secondary, fontSize: 15 }}>
+              <Text>Set up 10 PM check-in</Text>  ›
+            </Text>
+          )
+        }
         disabled={busy}
         onPress={() => router.push('/daily-checkin')}
       />
-      <Label heading>Home shortcuts</Label>
-      <Label small>
-        Long-press the Vaulta icon to jump straight to + Expense, + Income, or Transfer.
-      </Label>
-      <AppButton
+      <SettingsRow
+        index={2}
         label="Preview shortcuts"
         disabled={busy}
         onPress={() => router.push('/app-shortcuts')}
       />
-      <Label heading>Export all months</Label>
-      <Label small>
-        CSV includes transactions. JSON includes your full ledger. Only share with a trusted
-        destination.
-      </Label>
-      <Row>
-        <AppButton disabled={busy} label="Export CSV" onPress={() => share(true)} />
-        <AppButton disabled={busy} label="Export JSON" onPress={() => share(false)} />
-      </Row>
-
-      <Label heading>Account</Label>
-      {!!ledger && (
-        <Label small>
-          {view(ledger.cache).streak}-day streak · INR · Vaulta v
-          {Constants.expoConfig?.version ?? 'unknown'}
-        </Label>
-      )}
-      <Pressable
-        accessibilityRole="link"
+      <SettingsRow
+        index={3}
+        label="Data & privacy"
+        value={more ? 'Hide' : undefined}
+        right={more ? undefined : <Text style={{ color: c.secondary, fontSize: 15 }}>›</Text>}
         disabled={busy}
-        onPress={() => router.push('/privacy')}
-        style={{ minHeight: 48, justifyContent: 'center' }}
-      >
-        <Text style={{ color: c.champagne, fontSize: 16, textDecorationLine: 'underline' }}>
-          Privacy Policy
-        </Text>
-      </Pressable>
-      <Label small>
-        Signing out keeps offline changes on this phone and clears scheduled reminders.
-      </Label>
-      <Row>
-        <AppButton label="Sign out" disabled={busy} onPress={() => run(false)} />
-        <AppButton
-          label={deleting ? 'Cancel deletion' : 'Delete account'}
-          disabled={busy}
-          onPress={() => {
-            setPassword('');
-            setDeleting(!deleting);
-          }}
-        />
-      </Row>
-      {deleting && (
-        <>
-          <EmptyState
-            title="Delete account"
-            message="Permanently erase your Firebase account, cloud ledger and this device’s cached data, including unsynced changes. This cannot be undone."
+        onPress={() => {
+          setMore(!more);
+          setDeleting(false);
+        }}
+      />
+      {more && !deleting && (
+        <Animated.View
+          entering={reduced ? undefined : FadeInDown.duration(160)}
+          exiting={reduced ? undefined : FadeOutUp.duration(120)}
+          layout={reduced ? undefined : LinearTransition.duration(180)}
+        >
+          <SettingsRow index={4} label="Export data" value="CSV or backup" disabled={busy} onPress={() => router.push('/export')} />
+          <SettingsRow index={5} label="Restore & Import" value="JSON or CSV" disabled={busy} onPress={() => router.push('/import')} />
+          <SettingsRow index={6} label="Privacy Policy" disabled={busy} onPress={() => router.push('/privacy')} />
+          <SettingsRow
+            index={7}
+            danger
+            label="Delete account"
+            disabled={busy}
+            onPress={() => {
+              setPassword('');
+              setDeleting(true);
+            }}
           />
-          <AppInput
-            label="Current password"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-          {!ledger?.online && (
-            <Text style={{ color: c.secondary }}>Reconnect to delete your account.</Text>
-          )}
-
-          <AppButton
-            label="Review deletion"
-            disabled={busy || !ledger?.online || !password}
-            onPress={() =>
-              Alert.alert('Erase all data?', 'This action is permanent.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete permanently', style: 'destructive', onPress: () => run(true) },
-              ])
-            }
-          />
-        </>
+        </Animated.View>
       )}
+      {!deleting && <SettingsRow index={7} label="Sign out" disabled={busy} onPress={() => run(false)} />}
+      {deleting && (
+        <DeleteAccountPanel
+          online={!!ledger?.online}
+          busy={busy}
+          password={password}
+          onPassword={setPassword}
+          errorTick={errorTick}
+          onCancel={() => {
+            setPassword('');
+            setDeleting(false);
+          }}
+          onExport={() => {
+            setDeleting(false);
+            router.push('/export');
+          }}
+          onConfirm={() =>
+            Alert.alert('Last check', 'Delete everything permanently?', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete permanently', style: 'destructive', onPress: () => run(true) },
+            ])
+          }
+        />
+      )}
+      <Label small>
+        Vaulta v{Constants.expoConfig?.version ?? 'unknown'} · INR
+      </Label>
     </BottomSheet>
   );
 }

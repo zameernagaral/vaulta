@@ -106,7 +106,7 @@ export default function BurnRateScreen() {
           if (isCategory) selectTarget('overall');
           else router.navigate('/budgets');
         }}
-        style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+        style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
       >
         <Label small tone="secondary">
           {isCategory

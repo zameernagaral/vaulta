@@ -241,12 +241,10 @@ test('ImpulseSkipAnimation respects reduced motion and invokes onComplete', asyn
   await rendered.unmount();
 });
 
-test('Records screen renders the Impulse vault entry card', async () => {
+test('Records screen stays minimalist without Impulse vault clutter', async () => {
   await renderRouter('app', { initialUrl: '/(tabs)/records' });
-  expect(screen.queryByText('Open vault')).toBeNull();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Tools & insights', expanded: false }));
-  expect(await screen.findByText('Impulse vault')).toBeTruthy();
-  expect(screen.getByText('Open vault')).toBeTruthy();
+  expect(await screen.findByText('UPI Fill')).toBeTruthy();
+  expect(screen.queryByText('Impulse vault')).toBeNull();
 });
 
 test('Minimalist Hick-law layout: 3D vault wheel, focused composer, History tab, and progressive disclosure', async () => {

@@ -7,6 +7,8 @@ import { type, useColors } from '../../src/theme/tokens';
 const destinations = [
   ['Accounts', '/accounts'],
   ['Categories', '/categories'],
+  ['Tags & Trips', '/tags'],
+  ['Sync Inspector', '/sync-inspector'],
   ['Settings', '/settings'],
 ] as const;
 

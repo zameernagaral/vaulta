@@ -10,6 +10,7 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
   const c = useColors();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   async function submit() {
@@ -17,8 +18,11 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
     Keyboard.dismiss();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()))
       return setMessage('Enter a valid email address.');
-    if (mode === 'signUp' && password.length < 6)
-      return setMessage('Use at least six characters for your password.');
+    if (mode === 'signUp') {
+      if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))
+        return setMessage('Use at least 8 characters with a letter and a number.');
+      if (password !== confirm) return setMessage('Passwords do not match.');
+    }
     setBusy(true);
     setMessage('');
     try {
@@ -32,6 +36,7 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
     } finally {
       setBusy(false);
       setPassword('');
+      setConfirm('');
     }
   }
   return (
@@ -59,6 +64,14 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
         {mode !== 'reset' && (
           <AppInput label="Password" value={password} secureTextEntry onChangeText={setPassword} />
         )}
+        {mode === 'signUp' && (
+          <AppInput
+            label="Confirm password"
+            value={confirm}
+            secureTextEntry
+            onChangeText={setConfirm}
+          />
+        )}
         {!!message && (
           <Text accessibilityRole="alert" style={{ color: c.ink }}>
             {message}
@@ -66,7 +79,12 @@ export function AuthForm({ mode }: { mode: keyof typeof actions }) {
         )}
         <AppButton
           label={actions[mode]}
-          disabled={busy || !email.trim() || (mode !== 'reset' && !password)}
+          disabled={
+            busy ||
+            !email.trim() ||
+            (mode !== 'reset' && !password) ||
+            (mode === 'signUp' && !confirm)
+          }
           onPress={submit}
         />
         {mode === 'signIn' ? (

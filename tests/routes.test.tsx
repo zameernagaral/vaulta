@@ -105,12 +105,13 @@ test('settings links to the offline policy and gates deletion behind password en
   await renderRouter('app', { initialUrl: '/settings' });
   await fireEvent.press(await screen.findByText('Dark'));
   expect(mockSetTheme).toHaveBeenCalledWith('dark');
-  expect(screen.queryByLabelText('Current password')).toBeNull();
+  await fireEvent.press(screen.getByText('Data & privacy'));
+  expect(screen.queryByLabelText('Password')).toBeNull();
   await fireEvent.press(screen.getByText('Delete account'));
-  expect(screen.getByLabelText('Current password')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Cancel deletion'));
+  expect(screen.getByLabelText('Password')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Keep my account'));
   await fireEvent.press(screen.getByText('Privacy Policy'));
-  expect(await screen.findByText('On this phone')).toBeTruthy();
+  expect(await screen.findByText('What we keep')).toBeTruthy();
 });
 
 test('closing a cold settings deep link opens Records', async () => {
@@ -135,9 +136,10 @@ test('Settings calls erase only after explicit destructive confirmation', async 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   try {
     await renderRouter('app', { initialUrl: '/settings' });
-    await fireEvent.press(await screen.findByText('Delete account'));
-    await fireEvent.changeText(screen.getByLabelText('Current password'), 'demo');
-    await fireEvent.press(screen.getByText('Review deletion'));
+    await fireEvent.press(await screen.findByText('Data & privacy'));
+    await fireEvent.press(screen.getByText('Delete account'));
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'demo');
+    await fireEvent.press(screen.getByText('Delete'));
     expect(mockErase).not.toHaveBeenCalled();
     const confirm = alert.mock.calls.at(-1)?.[2]?.find((button) => button.style === 'destructive');
     await act(async () => {

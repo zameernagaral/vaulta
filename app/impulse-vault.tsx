@@ -26,7 +26,7 @@ import {
 import type { Impulse } from '../src/services/model';
 import { useLedger } from '../src/services/navigation';
 import { cancelImpulseReminder, scheduleImpulseReminder } from '../src/services/reminders';
-import { money, paise, view } from '../src/services/summary';
+import { entryView, money, paise } from '../src/services/summary';
 import { radius, space, type, useColors } from '../src/theme/tokens';
 
 /** Hick's Law: 3 curated presets & 3 amount anchors for instant zero-scroll selection. */
@@ -272,7 +272,7 @@ export default function ImpulseVaultScreen() {
   const ledger = useLedger();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const s = view(ledger.cache);
+  const s = entryView(ledger.cache);
   const summary = summarizeImpulses(ledger.cache, nowMs);
 
   const goals = ledger.cache.list('goals').map((g) => ({
@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metaLink: {
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
     paddingRight: 8,
   },

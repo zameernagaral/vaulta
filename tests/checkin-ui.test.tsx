@@ -6,8 +6,8 @@ import { Alert } from 'react-native';
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
 
-const mockSelection = jest.fn(async () => {});
-const mockSuccess = jest.fn(async () => {});
+const mockSelection = jest.fn(async () => { });
+const mockSuccess = jest.fn(async () => { });
 jest.mock('expo-haptics', () => ({
   NotificationFeedbackType: { Success: 'success' },
   notificationAsync: () => mockSuccess(),
@@ -17,7 +17,7 @@ jest.mock('expo-haptics', () => ({
 const mockSetCheckinReminder = jest.fn(
   async (_uid: string, _time: string | null, _ask?: boolean) => true,
 );
-const mockCheckinReminderHelp = jest.fn((_error: unknown) => {});
+const mockCheckinReminderHelp = jest.fn((_error: unknown) => { });
 jest.mock('../src/services/reminders', () => {
   const actual = jest.requireActual('../src/services/reminders');
   return {
@@ -40,10 +40,10 @@ jest.mock('../src/services/session', () => ({
     access: 'active',
     theme: 'automatic',
     lockEnabled: false,
-    unlock: jest.fn(async () => {}),
-    toggleLock: jest.fn(async () => {}),
-    signOut: jest.fn(async () => {}),
-    erase: jest.fn(async () => {}),
+    unlock: jest.fn(async () => { }),
+    toggleLock: jest.fn(async () => { }),
+    signOut: jest.fn(async () => { }),
+    erase: jest.fn(async () => { }),
     ledger: {
       online: true,
       save: jest.fn(),
@@ -111,7 +111,7 @@ test('daily-checkin enables 10 PM check-in, switches time preset, disables, and 
 });
 
 test('daily-checkin shows inline alert and settings helper when notifications are blocked', async () => {
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.spyOn(Alert, 'alert').mockImplementation(() => { });
   mockSetCheckinReminder.mockRejectedValueOnce(new Error('blocked'));
 
   await renderRouter('app', { initialUrl: '/daily-checkin' });

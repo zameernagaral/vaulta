@@ -65,6 +65,7 @@ export const models = {
     dayOfMonth: z.int().min(1).max(31),
     lastPaidMonth: month.nullable(),
     isActive: z.boolean(),
+    frequency: z.enum(['monthly', 'quarterly', 'annual']).optional(),
   }),
   goals: z.strictObject({
     title: label,
@@ -126,9 +127,22 @@ export type Entry = Data<'transactions'>;
 export type Iou = Data<'ious'>;
 export type Impulse = Data<'impulses'>;
 export const kinds = Object.keys(models) as Kind[];
+const ACCOUNT_TYPES = new Set(['bank', 'cash', 'wallet', 'emergency', 'investment']);
+
 export function validate<K extends Kind>(kind: K, id: string, value: unknown): Data<K> {
   key.parse(id);
-  const data = models[kind].parse(value);
+  let normalized = value;
+  if (kind === 'accounts' && value && typeof value === 'object') {
+    const { statementDay, dueDay, creditLimitPaise, ...rest } = value as Record<string, unknown>;
+    void statementDay;
+    void dueDay;
+    void creditLimitPaise;
+    normalized = {
+      ...rest,
+      type: typeof rest.type === 'string' && ACCOUNT_TYPES.has(rest.type) ? rest.type : 'bank',
+    };
+  }
+  const data = models[kind].parse(normalized);
   if (kind === 'profile' && id !== 'settings') throw Error('Invalid profile');
   if ('limitPaise' in data && id !== data.monthKey + '_' + data.categoryId)
     throw Error('Invalid budget key');
@@ -228,6 +242,8 @@ export function deltas(old: Entry | null, next: Entry | null) {
     if (t.toAccountId) balances.set(t.toAccountId, (balances.get(t.toAccountId) ?? 0) + amount);
     if (t.categoryId) usage.set(t.categoryId, (usage.get(t.categoryId) ?? 0) + sign);
   }
+  for (const [k, v] of balances) if (v === 0) balances.delete(k);
+  for (const [k, v] of usage) if (v === 0) usage.delete(k);
   return { balances, usage };
 }
 

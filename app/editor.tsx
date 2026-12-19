@@ -37,7 +37,7 @@ import {
 import { useLedger } from '../src/services/navigation';
 import { JAR_THEMES, normalizeJarTheme } from '../src/services/liquidJars';
 import { isAccountProtected } from '../src/services/spendable';
-import { view, paise, money } from '../src/services/summary';
+import { entryView, paise, money } from '../src/services/summary';
 import { models } from '../src/services/model';
 import { useColors } from '../src/theme/tokens';
 
@@ -56,7 +56,7 @@ export default function Editor() {
   }>();
   const ledger = useLedger(),
     cache = ledger.cache;
-  const s = useMemo(() => view(cache), [cache]);
+  const s = useMemo(() => entryView(cache), [cache]);
   const a = s.accounts.find((r) => r.id === id)?.data;
   const c = cache.list('categories').find((r) => r.id === id)?.data;
   const bill = cache.list('recurring').find((r) => r.id === id)?.data;
@@ -677,6 +677,33 @@ export default function Editor() {
               [
                 { text: 'Cancel', style: 'cancel' },
                 { text: action, onPress: () => save(true) },
+              ],
+            )
+          }
+        />
+      )}
+      {kind === 'accounts' && !!id && (
+        <AppButton
+          label="Delete account"
+          onPress={() =>
+            Alert.alert(
+              'Delete account permanently?',
+              'This removes the account from your wallet. Past transactions remain in your history.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: () => {
+                    try {
+                      ledger.save('accounts', null, id);
+                      setDirty(false);
+                      router.back();
+                    } catch {
+                      setError('Could not delete account. Try again.');
+                    }
+                  },
+                },
               ],
             )
           }

@@ -45,9 +45,13 @@ export function entryView(cache: Cache) {
   const raw = cache.list('categories');
   const redirects = new Map(raw.map((c) => [c.id, c.data.redirect]));
   function resolve(id: string) {
+    const start = id;
+    const seen = new Set<string>([id]);
     for (let n = 0; n < raw.length; n++) {
       const target = redirects.get(id);
       if (!target) break;
+      if (seen.has(target)) return start;
+      seen.add(target);
       id = target;
     }
     return id;
@@ -62,9 +66,14 @@ export function entryView(cache: Cache) {
     .filter((c) => !c.data.redirect)
     .map((c) => ({ ...c, data: { ...c.data, usageCount: usage.get(c.id) ?? 0 } }))
     .sort((a, b) => b.data.usageCount - a.data.usageCount);
+  const rawNames = new Map(raw.map((row) => [row.id, row.data.name]));
   const categoryNames = new Map(categories.map(row => [row.id, row.data.name]));
   const accountNames = new Map(accounts.map(row => [row.id, row.data.name]));
-  const category = (id: string | null) => categoryNames.get(resolve(id ?? '')) ?? 'Transfer';
+  const category = (id: string | null) => {
+    if (!id) return 'Transfer';
+    const resolved = resolve(id);
+    return categoryNames.get(resolved) ?? rawNames.get(resolved) ?? 'Transfer';
+  };
   const account = (id: string | null) => (id === null ? undefined : accountNames.get(id)) ?? 'Archived';
   const records = cache
     .list('transactions')
@@ -99,13 +108,15 @@ export function entryView(cache: Cache) {
 
 export function recordsView(cache: Cache) {
   const entry = entryView(cache);
-  const { today } = entry;
+  const { today, current, days, limit, expense } = entry;
   const profile = cache.list('profile')[0]?.data;
   const streak =
     profile?.lastLogDate && Date.parse(today) - Date.parse(profile.lastLogDate) <= 86400000
       ? profile.streakCount
       : 0;
-  return { ...entry, streak, spendable: summarizeSpendable(entry.accounts) };
+  const daysLeft = current ? Math.max(1, days - Number(today.slice(-2)) + 1) : 0;
+  const safe = current && limit > 0 ? Math.floor((limit - expense) / daysLeft) : null;
+  return { ...entry, streak, safe, spendable: summarizeSpendable(entry.accounts) };
 }
 
 function budgetBurnRate(entry: ReturnType<typeof entryView>) {

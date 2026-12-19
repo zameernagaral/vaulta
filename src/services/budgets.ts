@@ -165,6 +165,7 @@ export function filterAndSortBudgets(
         item.health === 'over' ||
         item.health === 'near' ||
         item.pace?.status === 'over' ||
+        item.pace?.status === 'critical' ||
         item.pace?.status === 'fast'
       );
     }
@@ -203,6 +204,7 @@ export function computeBudgetOverview(s: ReturnType<typeof budgetView>, insights
       item.health === 'over' ||
       item.health === 'near' ||
       item.pace?.status === 'over' ||
+      item.pace?.status === 'critical' ||
       item.pace?.status === 'fast'
     ) {
       attentionCount += 1;

@@ -166,12 +166,12 @@ test('Account editor allows creating a Protected account', async () => {
   );
 });
 
-test('Records home displays Spendable cash excluding protected accounts', async () => {
+test('Records home links directly to Accounts where Spendable cash is displayed', async () => {
   await renderRouter('app');
 
+  await fireEvent.press(await screen.findByLabelText('Open accounts and balances'));
   expect(await screen.findByText('Spendable cash')).toBeTruthy();
   expect(screen.getByLabelText('₹15,000')).toBeTruthy();
-  expect(screen.getByText('2 protected (₹75,000) excluded')).toBeTruthy();
 });
 
 test('VaultShield3D renders active and inactive models cleanly with reduced motion', async () => {

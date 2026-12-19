@@ -144,13 +144,11 @@ describe('BudgetsHub UI', () => {
     await fireEvent.press(screen.getByRole('button', { name: /Toggle recent activity/i }));
     expect(screen.getByText('Lunch thali')).toBeTruthy();
 
-    // Return to overview via ← Overview
-    await fireEvent.press(screen.getByRole('button', { name: 'Back to month overview' }));
-    expect(await screen.findByText('Left to spend')).toBeTruthy();
+    // Monthly overview stays visible above the list while editing inline
+    expect(screen.getByText('Left to spend')).toBeTruthy();
 
-    // Re-select and open budget editor to verify quick presets
-    await fireEvent.press(screen.getAllByRole('button', { name: /Select .* budget/i })[0]);
-    await fireEvent.press(await screen.findByRole('button', { name: /Edit .* budget/i }));
+    // Open budget editor directly from the inline Custom button
+    await fireEvent.press(await screen.findByRole('button', { name: /Set custom budget for/i }));
     expect(await screen.findByText('Quick presets')).toBeTruthy();
 
     jest.useRealTimers();

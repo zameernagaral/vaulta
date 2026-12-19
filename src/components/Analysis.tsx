@@ -608,6 +608,25 @@ export function Analysis({ s }: { s: Summary }) {
             onPress={() => router.push('/money-wrapped')}
           />
         </View>
+
+        <View
+          style={[
+            styles.exploreRow,
+            { borderTopWidth: 1, borderTopColor: c.raised, paddingTop: 12 },
+          ]}
+        >
+          <View style={styles.rowLeft}>
+            <View style={{ gap: 2, flex: 1 }}>
+              <Label>Trends &amp; Net Worth</Label>
+              <Label small>3M / 6M / 12M curve &amp; category drift</Label>
+            </View>
+          </View>
+          <AppButton
+            label="Open"
+            hintLabel="Open multi-month trends and net worth"
+            onPress={() => router.push('/trends')}
+          />
+        </View>
       </View>
     </View>
   );
@@ -664,7 +683,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   quietLink: {
-    minHeight: 36,
+    minHeight: 48,
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
@@ -712,7 +731,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 40,
+    minHeight: 48,
   },
   exploreRow: {
     flexDirection: 'row',

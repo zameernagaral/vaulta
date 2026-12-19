@@ -124,7 +124,7 @@ export const IouTicketCard = memo(function IouTicketCard({
           </View>
         </Pressable>
 
-        {isPending && (
+        {isPending ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Settle ${item.person} ${money(item.owedPaise)}`}
@@ -142,12 +142,27 @@ export const IouTicketCard = memo(function IouTicketCard({
             <Text
               style={[
                 typography.hint,
-                { color: disabled ? c.secondary : '#1A1305', fontWeight: '700' },
+                { color: disabled ? c.secondary : c.canvas, fontWeight: '700' },
               ]}
             >
               ✓ Settled
             </Text>
           </Pressable>
+        ) : (
+          onDelete && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Delete IOU for ${item.person}`}
+              disabled={disabled}
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => {});
+                onDelete(id, item.person, item.owedPaise);
+              }}
+              style={({ pressed }) => [styles.quietAction, { opacity: pressed ? 0.65 : 1 }]}
+            >
+              <Text style={[typography.hint, { color: c.coral, fontWeight: '600' }]}>Delete</Text>
+            </Pressable>
+          )
         )}
       </View>
 

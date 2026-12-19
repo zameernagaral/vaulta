@@ -1,6 +1,7 @@
 import * as LocalAuth from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { clearReminders } from './reminders';
+import { cleanupStaleExports } from './export';
 import NetInfo from '@react-native-community/netinfo';
 import { openDatabaseSync } from 'expo-sqlite';
 import { useEffect, useReducer, useState } from 'react';
@@ -22,6 +23,7 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
     const db = openDatabaseSync('vaulta.db');
     let current: Ledger | null = null;
     let connected = false;
+    cleanupStaleExports();
     function connect() {
       if (!current) return;
       current.online = connected;
@@ -31,10 +33,12 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
       connected = !!state.isConnected && state.isInternetReachable !== false;
       connect();
     });
+    let activeMonth = localDate().slice(0, 7);
     const stopSession = client.observe((user) => {
       if (current) current.stopped = true;
+      activeMonth = localDate().slice(0, 7);
       current = user
-        ? new Ledger(client.db, new Cache(db, user.uid, localDate().slice(0, 7)), refresh)
+        ? new Ledger(client.db, new Cache(db, user.uid, activeMonth), refresh)
         : null;
       const protect = user ? SecureStore.getItem('vaulta.lock.' + user.uid) === 'yes' : false;
       setEnabled(protect);
@@ -49,7 +53,15 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
         SecureStore.getItem('vaulta.lock.' + current.cache.uid) === 'yes'
       )
         setLocked(true);
-      if (s === 'active') connect();
+      if (s === 'active') {
+        const nowMonth = localDate().slice(0, 7);
+        if (current && nowMonth !== activeMonth) {
+          const wasOnCurrentMonth = current.cache.period === activeMonth;
+          activeMonth = nowMonth;
+          if (wasOnCurrentMonth) current.selectMonth(nowMonth);
+        }
+        connect();
+      }
     });
     return () => {
       if (current) current.stopped = true;
@@ -97,7 +109,6 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
         await clearReminders(ledger.cache.uid).catch(() => {});
       } catch (e) {
         ledger.deleting = false;
-        refresh();
         throw e;
       }
     },

@@ -6,6 +6,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import Animated, {
   cancelAnimation,
   Easing,
+  FadeInDown,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -525,13 +526,17 @@ const MinimalBudgetRow = memo(function MinimalBudgetRow({
   selected,
   isLast,
   onSelect,
+  onSetLimit,
 }: {
   item: BudgetInsight;
   selected: boolean;
   isLast: boolean;
   onSelect: (id: string) => void;
+  onSetLimit: (item: BudgetInsight, nextLimitPaise: number) => void;
 }) {
   const c = useColors();
+  const reduced = useReducedMotion();
+  const [showActivity, setShowActivity] = useState(false);
   const isBudgeted = item.limitPaise > 0;
   const barPct = Math.max(0, Math.min(100, item.usedPct));
   const barColor = healthColor(item.health, c);
@@ -561,80 +566,259 @@ const MinimalBudgetRow = memo(function MinimalBudgetRow({
       : `${item.usedPct}% of ${money(item.limitPaise)}`;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`Select ${item.name} budget, ${trailingText}`}
-      onPress={() => {
-        void Haptics.selectionAsync().catch(() => {});
-        onSelect(item.id);
+    <View
+      style={{
+        borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
+        borderBottomColor: c.raised,
+        backgroundColor: selected ? c.raised : 'transparent',
       }}
-      style={({ pressed }) => [
-        styles.listRow,
-        {
-          backgroundColor: selected || pressed ? c.raised : 'transparent',
-          borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
-          borderBottomColor: c.raised,
-        },
-      ]}
     >
-      <BudgetMiniBadge3D health={item.health} size={34} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected, expanded: selected }}
+        accessibilityLabel={`Select ${item.name} budget, ${trailingText}`}
+        onPress={() => {
+          void Haptics.selectionAsync().catch(() => {});
+          onSelect(item.id);
+        }}
+        style={({ pressed }) => [
+          styles.listRow,
+          {
+            backgroundColor: pressed ? c.raised : 'transparent',
+          },
+        ]}
+      >
+        <BudgetMiniBadge3D health={item.health} size={34} />
 
-      <View style={styles.rowCenter}>
-        <Text
-          numberOfLines={1}
-          style={[
-            typography.body,
-            {
-              color: selected ? c.champagne : c.ink,
-              fontWeight: selected ? '600' : '500',
-            },
-          ]}
+        <View style={styles.rowCenter}>
+          <Text
+            numberOfLines={1}
+            style={[
+              typography.body,
+              {
+                color: selected ? c.champagne : c.ink,
+                fontWeight: selected ? '600' : '500',
+              },
+            ]}
+          >
+            {item.name}
+          </Text>
+          {isBudgeted ? (
+            <View style={[styles.staticTrack, { backgroundColor: c.canvas }]}>
+              <View
+                style={[
+                  styles.staticFill,
+                  { width: `${barPct}%`, backgroundColor: barColor },
+                ]}
+              />
+            </View>
+          ) : (
+            <Text numberOfLines={1} style={[typography.tab, { color: c.secondary }]}>
+              {subText}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.rowRight}>
+          <Text
+            numberOfLines={1}
+            style={[
+              typography.body,
+              typography.numeric,
+              { color: trailingColor, fontWeight: '600' },
+            ]}
+          >
+            {trailingText}
+          </Text>
+          {isBudgeted && (
+            <Text numberOfLines={1} style={[typography.tab, typography.numeric, { color: c.secondary }]}>
+              {item.overPaise > 0 ? 'over' : 'left'}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+
+      {selected && (
+        <Animated.View
+          entering={reduced ? undefined : FadeInDown.duration(160)}
+          style={{
+            paddingHorizontal: 14,
+            paddingBottom: 14,
+            gap: 10,
+          }}
         >
-          {item.name}
-        </Text>
-        {isBudgeted ? (
-          <View style={[styles.staticTrack, { backgroundColor: c.raised }]}>
-            <View
-              style={[
-                styles.staticFill,
-                { width: `${barPct}%`, backgroundColor: barColor },
-              ]}
-            />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {isBudgeted ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Decrease ${item.name} limit by ₹500`}
+                  onPress={() => {
+                    void Haptics.selectionAsync().catch(() => {});
+                    onSetLimit(item, Math.max(50000, item.limitPaise - 50000));
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderBottomWidth: 3,
+                    borderColor: c.edge,
+                    backgroundColor: c.metal,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.72 : 1,
+                  })}
+                >
+                  <Text style={[typography.hint, typography.numeric, { color: c.ink, fontWeight: '700' }]}>
+                    −₹500
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Increase ${item.name} limit by ₹500`}
+                  onPress={() => {
+                    void Haptics.selectionAsync().catch(() => {});
+                    onSetLimit(item, item.limitPaise + 50000);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderBottomWidth: 3,
+                    borderColor: c.edge,
+                    backgroundColor: c.metal,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.72 : 1,
+                  })}
+                >
+                  <Text style={[typography.hint, typography.numeric, { color: c.ink, fontWeight: '700' }]}>
+                    +₹500
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Set ${item.name} budget to ₹1,000`}
+                  onPress={() => {
+                    void Haptics.selectionAsync().catch(() => {});
+                    onSetLimit(item, 100000);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderBottomWidth: 3,
+                    borderColor: c.edge,
+                    backgroundColor: c.metal,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.72 : 1,
+                  })}
+                >
+                  <Text style={[typography.hint, typography.numeric, { color: c.ink, fontWeight: '700' }]}>
+                    ₹1,000
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Set ${item.name} budget to ₹5,000`}
+                  onPress={() => {
+                    void Haptics.selectionAsync().catch(() => {});
+                    onSetLimit(item, 500000);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderBottomWidth: 3,
+                    borderColor: c.edge,
+                    backgroundColor: c.metal,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.72 : 1,
+                  })}
+                >
+                  <Text style={[typography.hint, typography.numeric, { color: c.ink, fontWeight: '700' }]}>
+                    ₹5,000
+                  </Text>
+                </Pressable>
+              </>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Set custom budget for ${item.name}`}
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => {});
+                router.push({ pathname: '/editor', params: { kind: 'budgets', target: item.id } });
+              }}
+              style={({ pressed }) => ({
+                flex: 1,
+                minHeight: 48,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderBottomWidth: 3,
+                borderColor: c.champagne,
+                backgroundColor: c.champagne,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: pressed ? 0.78 : 1,
+              })}
+            >
+              <Text style={[typography.hint, { color: c.canvas, fontWeight: '700' }]}>
+                Custom
+              </Text>
+            </Pressable>
           </View>
-        ) : (
-          <Text numberOfLines={1} style={[typography.tab, { color: c.secondary }]}>
-            {subText}
-          </Text>
-        )}
-      </View>
-
-      <View style={styles.rowRight}>
-        <Text
-          numberOfLines={1}
-          style={[
-            typography.body,
-            typography.numeric,
-            { color: trailingColor, fontWeight: '600' },
-          ]}
-        >
-          {trailingText}
-        </Text>
-        {isBudgeted && (
-          <Text numberOfLines={1} style={[typography.tab, typography.numeric, { color: c.secondary }]}>
-            {item.overPaise > 0 ? 'over' : 'left'}
-          </Text>
-        )}
-      </View>
-    </Pressable>
+          {item.recentTxs.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Toggle recent activity for ${item.name}`}
+                accessibilityState={{ expanded: showActivity }}
+                onPress={() => setShowActivity((v) => !v)}
+                style={{ minHeight: 36, justifyContent: 'center' }}
+              >
+                <Text style={[typography.tab, { color: c.secondary, fontWeight: '600' }]}>
+                  {showActivity
+                    ? 'Hide recent activity ▴'
+                    : `Recent activity (${item.recentTxs.length}) ▾`}
+                </Text>
+              </Pressable>
+              {showActivity &&
+                item.recentTxs.map((tx) => (
+                  <View
+                    key={tx.id}
+                    style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}
+                  >
+                    <Text numberOfLines={1} style={[typography.tab, { color: c.secondary, flex: 1 }]}>
+                      {tx.title || item.name}
+                    </Text>
+                    <Text style={[typography.tab, typography.numeric, { color: c.ink, fontWeight: '600' }]}>
+                      {money(tx.amountPaise)}
+                    </Text>
+                  </View>
+                ))}
+            </View>
+          )}
+        </Animated.View>
+      )}
+    </View>
   );
 });
 
 const TOOL_LINKS = [
-  { label: 'Bills and goals', route: '/recurring-goals' },
-  { label: 'Burn rate', route: '/burn-rate' },
-  { label: 'Savings jars', route: '/liquid-jars' },
-  { label: 'Impulse vault', route: '/impulse-vault' },
+  { label: 'Bills and goals', sub: 'Due & paid', route: '/recurring-goals' },
+  { label: 'Savings jars', sub: '3D liquid', route: '/liquid-jars' },
+  { label: 'Burn rate', sub: 'Daily pace', route: '/burn-rate' },
+  { label: 'Impulse vault', sub: '48h pause', route: '/impulse-vault' },
+  { label: 'Rollover', sub: 'Sweep left', route: '/rollover' },
 ] as const;
 
 /**
@@ -681,13 +865,14 @@ export function BudgetsHub({ s }: { s: ReturnType<typeof budgetView> }) {
           AppState.currentState !== 'active'
         )
           return;
-        Gyroscope.setUpdateInterval(50);
+        Gyroscope.setUpdateInterval(64);
         const smooth = (v: number) =>
           withTiming(Math.min(4, Math.max(-4, v * 4.5)), {
             duration: 120,
             easing: Easing.out(Easing.quad),
           });
         sub = Gyroscope.addListener((event) => {
+          if (Math.abs(event.x) < 0.04 && Math.abs(event.y) < 0.04) return;
           tiltX.value = smooth(event.x);
           tiltY.value = smooth(event.y);
         });
@@ -785,11 +970,11 @@ export function BudgetsHub({ s }: { s: ReturnType<typeof budgetView> }) {
 
   return (
     <View style={styles.root}>
-      {/* 1. Single Centered 3D Stage */}
+      {/* 1. Single Centered 3D Monthly Stage */}
       <BudgetSingleStage3D
         s={s}
         overview={overview}
-        selected={selected}
+        selected={null}
         tiltX={tiltX}
         tiltY={tiltY}
         busy={busy}
@@ -797,6 +982,45 @@ export function BudgetsHub({ s }: { s: ReturnType<typeof budgetView> }) {
         onCopy={copyPrevious}
         onSetLimit={handleQuickLimit}
       />
+
+      {/* 2. Prominent Hick's Law 3D Dock: Bills, Savings Jars, Burn Rate + Rollover & Impulse */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 10, paddingVertical: 2 }}
+      >
+        {TOOL_LINKS.map((tool) => (
+          <Pressable
+            key={tool.route}
+            accessibilityRole="button"
+            accessibilityLabel={tool.label}
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => {});
+              router.push(tool.route);
+            }}
+            style={({ pressed }) => ({
+              minWidth: 112,
+              minHeight: 62,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderBottomWidth: 3,
+              borderColor: c.raised,
+              backgroundColor: c.metal,
+              justifyContent: 'center',
+              gap: 2,
+              opacity: pressed ? 0.78 : 1,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
+            })}
+          >
+            <Text style={[typography.hint, { color: c.ink, fontWeight: '700' }]}>
+              {tool.label}
+            </Text>
+            <Text style={[typography.tab, { color: c.secondary }]}>{tool.sub}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       {!!feedback && (
         <BudgetToastBanner borderColor={c.champagne} backgroundColor={c.raised}>
@@ -809,7 +1033,7 @@ export function BudgetsHub({ s }: { s: ReturnType<typeof budgetView> }) {
 
       <Problem text={error} />
 
-      {/* 2. Minimalist Hairline Category List */}
+      {/* 3. Minimalist Inline-Editable Category List */}
       <View>
         <View style={styles.listHeader}>
           <Text
@@ -857,40 +1081,11 @@ export function BudgetsHub({ s }: { s: ReturnType<typeof budgetView> }) {
               selected={selected?.id === item.id}
               isLast={idx === visible.length - 1}
               onSelect={handleSelectRow}
+              onSetLimit={handleQuickLimit}
             />
           ))}
         </View>
       </View>
-
-      {/* 3. Quiet, low-contrast tool pills at the bottom */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.toolsRow}
-      >
-        {TOOL_LINKS.map((tool) => (
-          <Pressable
-            key={tool.route}
-            accessibilityRole="button"
-            accessibilityLabel={tool.label}
-            onPress={() => {
-              void Haptics.selectionAsync().catch(() => {});
-              router.push(tool.route);
-            }}
-            style={({ pressed }) => [
-              styles.toolPill,
-              {
-                backgroundColor: pressed ? c.raised : c.metal,
-                borderColor: c.raised,
-              },
-            ]}
-          >
-            <Text style={[typography.hint, { color: c.secondary, fontWeight: '500' }]}>
-              {tool.label}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
     </View>
   );
 }
