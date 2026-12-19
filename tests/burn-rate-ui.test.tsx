@@ -231,6 +231,7 @@ test('Records and Budgets tabs render upgraded pace cards and open /burn-rate', 
   seedPaceData();
 
   await renderRouter('app');
+  await fireEvent.press(await screen.findByLabelText('Tools & insights'));
 
   expect(
     await screen.findByText('Day 18 of 31 (58%), 74% of Food budget used'),

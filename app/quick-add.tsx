@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Keyboard, Text, View } from 'react-native';
+import { AccessibilityInfo, Keyboard, Pressable, Text, View } from 'react-native';
 import Animated, {
+  FadeIn,
+  ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -13,11 +15,17 @@ import {
   CashbackLinkEmblem3D,
   CashbackSavingsMeter,
 } from '../src/components/CashbackVault3D';
+import { QuickEntryWallet } from '../src/components/QuickEntryWallet';
 import { CoinLanding } from '../src/components/CoinLanding';
 import { BottomSheet } from '../src/components/BottomSheet';
-import { ShortcutBadgeBanner } from '../src/components/AppShortcuts3D';
+import { ShortcutBadgeBanner, ShortcutSectionTransition } from '../src/components/AppShortcuts3D';
 import { CheckinBellEmblem3D, CheckinSectionTransition } from '../src/components/DailyCheckin3D';
-import { UpiBannerEntrance, UpiPrism3D } from '../src/components/UpiQuickFill3D';
+import {
+  UpiBannerEntrance,
+  UpiKeycapButton,
+  UpiProviderBadge3D,
+  UpiQuietLink,
+} from '../src/components/UpiQuickFill3D';
 import { AppButton, AppCard, AppInput } from '../src/components/kit';
 import { Choices, Label, Problem, Row } from '../src/components/ui';
 import { type as typography, useColors } from '../src/theme/tokens';
@@ -26,10 +34,13 @@ import { useSession, useLedger } from '../src/services/navigation';
 import { createSplitExpense, equalSplit } from '../src/services/ious';
 import { isCashbackAccount } from '../src/services/cashback';
 import { isShortcutEntryType } from '../src/services/shortcuts';
-import { parseExpense } from '../src/services/spending';
-import { crossesLimit, money, paise, view } from '../src/services/summary';
+import { summarizeCheckin } from '../src/services/checkin';
+import { prepareExpenseParser } from '../src/services/spending';
+import { crossesLimit, entryView, money, paise } from '../src/services/summary';
 import { localDate, type Entry } from '../src/services/model';
 import { parseUpiSnippet, type UpiSuggestion } from '../src/services/upi';
+
+const revealOptions = FadeIn.duration(120).reduceMotion(ReduceMotion.System);
 
 export default function QuickAdd() {
   const c = useColors();
@@ -62,8 +73,9 @@ export default function QuickAdd() {
     upiAccount?: string;
   }>();
   const session = useSession();
-  const s = useMemo(() => view(ledger.cache), [ledger, session]);
-  const old = s.records.find((r) => r.id === id)?.data;
+  const s = useMemo(() => entryView(ledger.cache), [ledger, session]);
+  const ready = useMemo(() => ledger.cache.ready, [ledger, session]);
+  const old = useMemo(() => id ? s.records.find((r) => r.id === id)?.data : undefined, [id, s]);
   const initialUpi = useMemo(
     () => (!old && snippet ? parseUpiSnippet(snippet, ledger.cache) : null),
     [old, snippet, ledger.cache],
@@ -82,7 +94,7 @@ export default function QuickAdd() {
   const [splits, setSplits] = useState<{ person: string; amount: string }[]>([
     { person: '', amount: '' },
   ]);
-  const [account, setAccount] = useState(
+  const [account, setAccount] = useState(() =>
     old?.accountId ??
       (upiAccount && s.active.some((a) => a.id === upiAccount) ? upiAccount : undefined) ??
       initialUpi?.accountId ??
@@ -93,7 +105,7 @@ export default function QuickAdd() {
   );
   const [to, setTo] = useState(old?.toAccountId ?? '');
   const [linkedExpenseId, setLinkedExpenseId] = useState(old?.linkedExpenseId ?? '');
-  const [category, setCategory] = useState(
+  const [category, setCategory] = useState(() =>
     old?.categoryId
       ? s.resolve(old.categoryId)
       : categoryParam
@@ -106,20 +118,29 @@ export default function QuickAdd() {
   const [clipSuggestion, setClipSuggestion] = useState<UpiSuggestion | null>(null);
   const [showCheckinBanner, setShowCheckinBanner] = useState(source === 'checkin' && !old);
   const [showShortcutBanner, setShowShortcutBanner] = useState(source === 'shortcut' && !old);
+  const [oneLine, setOneLine] = useState(false);
   const [draft, setDraft] = useState('');
-  const [date, setDate] = useState(
+  const [date, setDate] = useState(() =>
     old ? localDate(new Date(old.occurredAt)) : s.current ? localDate() : s.period + '-01',
   );
-  const [all, setAll] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(Boolean(old || note));
+  const [picker, setPicker] = useState<'account' | 'category' | 'to' | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [keypad, setKeypad] = useState(false);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [landing, setLanding] = useState<{ overBudget: boolean; amount: string; offline: boolean } | null>(null);
   const busy = useRef(false);
-  const choices = s.categories.filter((c) => c.data.kind === kind);
+  const accountItems = useMemo(() => s.active.map((a): [string, string] => [a.id, a.data.name]), [s]);
+  const destinationItems = useMemo(() => kind === 'transfer' ? accountItems.filter(([id]) => id !== account) : [], [kind, accountItems, account]);
+  const categoryItems = useMemo(() => s.categories.filter((c) => c.data.kind === kind)
+    .map((c): [string, string] => [c.id, c.data.name]), [s, kind]);
+  const checkin = useMemo(() => showCheckinBanner ? summarizeCheckin(ledger.cache) : null, [showCheckinBanner, ledger, session]);
+  const parseDraft = useMemo(() => oneLine ? prepareExpenseParser(ledger.cache) : null, [oneLine, ledger, session]);
 
   useEffect(() => {
     if (!old && isShortcutEntryType(typeParam)) {
+      setOneLine(false);
       setKind(typeParam);
       setCategory('');
       setDraft('');
@@ -147,13 +168,13 @@ export default function QuickAdd() {
     };
   }, [old, upiAmount, snippet, ledger.cache]);
   const smart = useMemo(() => {
-    if (!draft.trim()) return null;
+    if (!parseDraft || !draft.trim()) return null;
     try {
-      return parseExpense(draft, ledger.cache);
+      return parseDraft(draft);
     } catch {
       return null;
     }
-  }, [draft, ledger.cache]);
+  }, [draft, parseDraft]);
   function save() {
     if (busy.current) return;
     Keyboard.dismiss();
@@ -169,15 +190,17 @@ export default function QuickAdd() {
       localDate(when) !== date
     )
       return fail('Choose a valid date within ' + s.period + '.');
-    if (draft.trim() && !smart)
+    if (oneLine && !smart)
       return fail('Use amount, category and account. Try 180 snacks upi lite.');
     const value = smart?.amountPaise ?? paise(amount);
     const source = smart?.accountId ?? account;
     const cat = smart?.categoryId ?? category;
     if (!(value > 0)) return fail('Enter a positive amount with up to two decimals.');
     if (!s.active.some((a) => a.id === source)) return fail('Select an active account.');
-    if (kind === 'transfer' ? !to || to === source : !choices.some((c) => c.id === cat))
+    if (kind === 'transfer' ? !to || to === source : !categoryItems.some(([id]) => id === cat)) {
+      if (!oneLine) setPicker(kind === 'transfer' ? 'to' : 'category');
       return fail(kind === 'transfer' ? 'Choose two different accounts.' : 'Choose a category.');
+    }
     const occurredAt =
       old && date === localDate(new Date(old.occurredAt))
         ? old.occurredAt
@@ -289,9 +312,11 @@ export default function QuickAdd() {
   function applyClipboardSuggestion() {
     if (!clipSuggestion) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setOneLine(false);
     setKind(clipSuggestion.type);
     setAmount(String(clipSuggestion.amountPaise / 100));
     setNote(clipSuggestion.note);
+    setDetailsOpen(Boolean(clipSuggestion.note));
     setCategory(clipSuggestion.categoryId ?? '');
     if (clipSuggestion.accountId) setAccount(clipSuggestion.accountId);
     setDraft('');
@@ -309,11 +334,12 @@ export default function QuickAdd() {
         ) : (
           <View style={{ gap: 8, paddingTop: 8 }}>
             <Problem text={error} />
-            <AppButton
+            <UpiKeycapButton
+              primary
               silent
               label={ledger.online ? '✓ Save' : '✓ Save offline'}
               onPress={save}
-              disabled={!ledger.cache.ready}
+              disabled={!ready}
             />
           </View>
         )
@@ -322,7 +348,7 @@ export default function QuickAdd() {
       {showShortcutBanner && (
         <ShortcutBadgeBanner type={kind} onDismiss={() => setShowShortcutBanner(false)} />
       )}
-      {showCheckinBanner && (
+      {checkin && (
         <CheckinSectionTransition index={0}>
           <AppCard>
             <Row>
@@ -331,8 +357,8 @@ export default function QuickAdd() {
                 <View style={{ gap: 2, flexShrink: 1 }}>
                   <Label tone="champagne">10-second check-in</Label>
                   <Label small>
-                    {s.checkin.loggedToday
-                      ? `Log today's cash/UPI · ${s.checkin.todayCount} logged today`
+                    {checkin.loggedToday
+                      ? `Log today's cash/UPI · ${checkin.todayCount} logged today`
                       : "Log today's cash/UPI · Nothing logged yet today"}
                   </Label>
                 </View>
@@ -347,7 +373,7 @@ export default function QuickAdd() {
           <AppCard>
             <Row>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                <UpiPrism3D size={36} active animate />
+                <UpiProviderBadge3D provider={clipSuggestion.provider} size={40} animate />
                 <View style={{ gap: 2, flexShrink: 1 }}>
                   <Label tone="champagne">{`UPI detected · ${clipSuggestion.provider}`}</Label>
                   <Label>
@@ -358,200 +384,283 @@ export default function QuickAdd() {
                 </View>
               </View>
             </Row>
-            <Row>
-              <AppButton silent label="Apply" onPress={applyClipboardSuggestion} />
-              <AppButton label="Dismiss" onPress={() => setClipSuggestion(null)} />
-            </Row>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <UpiKeycapButton silent primary label="Apply" onPress={applyClipboardSuggestion} />
+              </View>
+              <UpiQuietLink label="Dismiss" onPress={() => setClipSuggestion(null)} />
+            </View>
           </AppCard>
         </UpiBannerEntrance>
       )}
-      {!old && !clipSuggestion && (
-        <Row>
-          <Label small>Copied a UPI payment?</Label>
-          <AppButton label="Paste UPI" onPress={() => router.push('/upi-quick-fill')} />
-        </Row>
-      )}
-      <Choices
-        items={[
-          ['expense', 'Expense'],
-          ['income', 'Income'],
-          ['transfer', 'Transfer'],
-        ]}
-        value={kind}
-        onChange={(v) =>
-          change(() => {
-            setKind(v as Entry['type']);
-            setCategory('');
-            setDraft('');
-            if (v !== 'income') setLinkedExpenseId('');
-          })
-        }
-      />
-      {kind === 'expense' && !old && (
-        <AppInput
-          label="Expense"
-          placeholder="Try 180 snacks upi lite"
-          value={draft}
-          onChangeText={(v) => change(() => setDraft(v))}
-        />
-      )}
-      {draft.trim() ? (
+      <View style={{ flexDirection: 'row', backgroundColor: c.metal, borderRadius: 16, padding: 4, gap: 3 }}>
+        {(['expense', 'income', 'transfer'] as const).map((value) => {
+          const selected = value === kind;
+          return (
+            <Pressable
+              key={value}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => {
+                if (selected) return;
+                change(() => {
+                  setOneLine(false);
+                  setKind(value);
+                  setPicker(null);
+                  setToolsOpen(false);
+                  setCategory('');
+                  setDraft('');
+                  if (value !== 'income') setLinkedExpenseId('');
+                });
+              }}
+              style={({ pressed }) => ({
+                flex: 1, minHeight: 48, paddingVertical: 8, justifyContent: 'center',
+                borderRadius: 12, backgroundColor: selected ? c.champagne : pressed ? c.raised : c.metal,
+              })}
+            >
+              <Text style={[typography.hint, { textAlign: 'center', fontWeight: '700', color: selected ? c.canvas : c.secondary }]}>
+                {{ expense: 'Expense', income: 'Income', transfer: 'Transfer' }[value]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          {oneLine ? (
+            <AppInput
+              label="Expense"
+              placeholder="Try 180 snacks upi lite"
+              value={draft}
+              onChangeText={(v) => change(() => setDraft(v))}
+            />
+          ) : (
+            <AppInput
+              label="Amount (₹)"
+              placeholder="0.00"
+              style={[typography.amount, { color: c.champagne }]}
+              value={amount}
+              onChangeText={(v) => change(() => setAmount(v))}
+              keyboardType="decimal-pad"
+              showSoftInputOnFocus={!keypad}
+            />
+          )}
+        </View>
+        {!oneLine && (
+          <ShortcutSectionTransition key={kind}>
+            <QuickEntryWallet kind={kind} />
+          </ShortcutSectionTransition>
+        )}
+      </View>
+      {oneLine ? (
         <Label tone="champagne">
           {smart
-            ? money(smart.amountPaise) +
-              ' · ' +
-              s.category(smart.categoryId) +
-              ' · ' +
-              s.account(smart.accountId)
+            ? [money(smart.amountPaise), s.category(smart.categoryId), s.account(smart.accountId)].join(' · ')
             : 'Enter amount, category and account'}
         </Label>
       ) : (
         <>
-          <Row>
-            <View style={{ flexGrow: 1, flexBasis: 145 }}>
-              <AppInput
-                label="Amount (₹)"
-                value={amount}
-                onChangeText={(v) => change(() => setAmount(v))}
-                keyboardType="decimal-pad"
-                showSoftInputOnFocus={!keypad}
-              />
-            </View>
-            <AppButton
-              label={keypad ? 'Keyboard' : 'Keypad'}
-              onPress={() => {
-                Keyboard.dismiss();
-                setKeypad(!keypad);
-              }}
-            />
-          </Row>
           {keypad && (
-            <View style={{ gap: 4 }}>
-              {['123', '456', '789', '.0⌫'].map((group) => (
-                <View key={group} style={{ flexDirection: 'row', gap: 8 }}>
-                  {[...group].map((k) => (
-                    <View key={k} style={{ flex: 1 }}>
-                      <AppButton
-                        label={k}
-                        onPress={() =>
-                          change(() => setAmount(k === '⌫' ? amount.slice(0, -1) : amount + k))
-                        }
-                      />
-                    </View>
-                  ))}
-                </View>
-              ))}
-            </View>
-          )}
-          <Label small>{kind === 'transfer' ? 'From' : 'Account'}</Label>
-          <Choices
-            items={s.active.map((a) => [a.id, a.data.name])}
-            value={account}
-            onChange={(v) => change(() => setAccount(v))}
-          />
-          {kind === 'transfer' ? (
-            <>
-              <Label small>To</Label>
-              <Choices
-                items={s.active.filter((a) => a.id !== account).map((a) => [a.id, a.data.name])}
-                value={to}
-                onChange={(v) => change(() => setTo(v))}
-              />
-            </>
-          ) : (
-            <>
-              <Label small>Category</Label>
-              <Choices
-                wrap
-                items={choices
-                  .filter((c, i) => all || i < 6 || c.id === category)
-                  .map((c) => [c.id, c.data.name])}
-                value={category}
-                onChange={(v) => change(() => setCategory(v))}
-              />
-              {choices.length > 6 && (
-                <AppButton
-                  label={all ? 'Show fewer' : 'All categories'}
-                  onPress={() => setAll(!all)}
-                />
-              )}
-              {kind === 'income' &&
-                (isCashbackAccount(s.account(account)) ||
-                  /cashback|refund/i.test(s.category(category)) ||
-                  Boolean(linkedExpenseId)) &&
-                (() => {
-                  const recentExpenses = s.records
-                    .filter((r) => r.data.type === 'expense')
-                    .slice(0, 12);
-                  const linkedExp = recentExpenses.find((r) => r.id === linkedExpenseId) ??
-                    s.records.find((r) => r.id === linkedExpenseId && r.data.type === 'expense');
-                  if (!recentExpenses.length && !linkedExp) return null;
-                  const items = [
-                    ['', 'No link'] as const,
-                    ...recentExpenses.map(
-                      (r) =>
-                        [
-                          r.id,
-                          `${s.category(r.data.categoryId)} · ${money(r.data.amountPaise)}`,
-                        ] as const,
-                    ),
-                  ];
-                  return (
-                    <CashbackCardTransition triggerKey="qa_cashback_link">
-                      <View style={{ gap: 8 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <CashbackLinkEmblem3D size={28} active={Boolean(linkedExpenseId)} animate />
-                          <Label small>Link to expense (Net Spend)</Label>
-                        </View>
-                        <Choices
-                          items={items}
-                          value={linkedExpenseId}
-                          onChange={(v) => change(() => setLinkedExpenseId(v))}
+            <Animated.View entering={revealOptions}>
+              <View style={{ gap: 4 }}>
+                {['123', '456', '789', '.0⌫'].map((group) => (
+                  <View key={group} style={{ flexDirection: 'row', gap: 8 }}>
+                    {[...group].map((k) => (
+                      <View key={k} style={{ flex: 1 }}>
+                        <AppButton
+                          label={k}
+                          onPress={() =>
+                            change(() => setAmount((current) => k === '⌫' ? current.slice(0, -1) : current + k))
+                          }
                         />
-                        {linkedExp && (
-                          <View style={{ gap: 6 }}>
-                            <CashbackSavingsMeter
-                              grossPaise={linkedExp.data.amountPaise}
-                              netPaise={Math.max(
-                                0,
-                                linkedExp.data.amountPaise -
-                                  (Number.isSafeInteger(paise(amount)) && paise(amount) > 0
-                                    ? paise(amount)
-                                    : 0),
-                              )}
-                            />
-                            <Label tone="champagne">
-                              {`Reduces ${s.category(linkedExp.data.categoryId)} net spend (${money(linkedExp.data.amountPaise)})`}
-                            </Label>
-                          </View>
-                        )}
                       </View>
-                    </CashbackCardTransition>
-                  );
-                })()}
-            </>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            </Animated.View>
           )}
+          <View style={{ borderTopWidth: 1, borderColor: c.raised }}>
+            <EntryPicker
+              label={kind === 'transfer' ? 'From' : 'Account'}
+              value={account}
+              items={accountItems}
+              open={picker === 'account'}
+              onToggle={() => setPicker(picker === 'account' ? null : 'account')}
+              onSelect={(v) => change(() => {
+                setAccount(v);
+                if (v === to) setTo('');
+                setPicker(null);
+              })}
+            />
+            {kind === 'transfer' ? (
+              <EntryPicker
+                label="To"
+                value={to}
+                items={destinationItems}
+                open={picker === 'to'}
+                onToggle={() => setPicker(picker === 'to' ? null : 'to')}
+                onSelect={(v) => change(() => { setTo(v); setPicker(null); })}
+              />
+            ) : (
+              <>
+                <EntryPicker
+                  label="Category"
+                  value={category}
+                  items={categoryItems}
+                  open={picker === 'category'}
+                  onToggle={() => setPicker(picker === 'category' ? null : 'category')}
+                  onSelect={(v) => change(() => { setCategory(v); setPicker(null); })}
+                />
+                {kind === 'income' &&
+                  (isCashbackAccount(s.account(account)) ||
+                    /cashback|refund/i.test(s.category(category)) ||
+                    Boolean(linkedExpenseId)) &&
+                  (() => {
+                    const recentExpenses = s.records
+                      .filter((r) => r.data.type === 'expense')
+                      .slice(0, 12);
+                    const linkedExp = recentExpenses.find((r) => r.id === linkedExpenseId) ??
+                      s.records.find((r) => r.id === linkedExpenseId && r.data.type === 'expense');
+                    if (!recentExpenses.length && !linkedExp) return null;
+                    const items = [
+                      ['', 'No link'] as const,
+                      ...recentExpenses.map(
+                        (r) =>
+                          [
+                            r.id,
+                            `${s.category(r.data.categoryId)} · ${money(r.data.amountPaise)}`,
+                          ] as const,
+                      ),
+                    ];
+                    return (
+                      <CashbackCardTransition triggerKey="qa_cashback_link">
+                        <View style={{ gap: 8 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <CashbackLinkEmblem3D size={28} active={Boolean(linkedExpenseId)} animate />
+                            <Label small>Link to expense (Net Spend)</Label>
+                          </View>
+                          <Choices
+                            items={items}
+                            value={linkedExpenseId}
+                            onChange={(v) => change(() => setLinkedExpenseId(v))}
+                          />
+                          {linkedExp && (
+                            <View style={{ gap: 6 }}>
+                              <CashbackSavingsMeter
+                                grossPaise={linkedExp.data.amountPaise}
+                                netPaise={Math.max(
+                                  0,
+                                  linkedExp.data.amountPaise -
+                                    (Number.isSafeInteger(paise(amount)) && paise(amount) > 0
+                                      ? paise(amount)
+                                      : 0),
+                                )}
+                              />
+                              <Label tone="champagne">
+                                {`Reduces ${s.category(linkedExp.data.categoryId)} net spend (${money(linkedExp.data.amountPaise)})`}
+                              </Label>
+                            </View>
+                          )}
+                        </View>
+                      </CashbackCardTransition>
+                    );
+                  })()}
+              </>
+            )}
+          </View>
         </>
       )}
-      <AppInput
-        label="Date (YYYY-MM-DD)"
-        value={date}
-        onChangeText={(v) => change(() => setDate(v))}
-      />
-      <AppInput
-        label="Note"
-        maxLength={500}
-        value={note}
-        onChangeText={(v) => change(() => setNote(v))}
-      />
-      {kind === 'expense' && !old && (
+      <View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Date and note"
+          accessibilityState={{ expanded: detailsOpen }}
+          onPress={() => setDetailsOpen(!detailsOpen)}
+          style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+        >
+          <View style={{ flex: 1 }}>
+            <Label>Date and note</Label>
+            <Text numberOfLines={2} style={[typography.hint, { color: c.secondary }]}>
+              {[date === localDate() ? 'Today' : date, note || 'No note'].join(' · ')}
+            </Text>
+          </View>
+          <Label tone="champagne">{detailsOpen ? 'Close details' : 'Edit'}</Label>
+        </Pressable>
+        {detailsOpen && (
+          <Animated.View entering={revealOptions}>
+            <View style={{ gap: 10 }}>
+              <AppInput
+                label="Date (YYYY-MM-DD)"
+                value={date}
+                onChangeText={(v) => change(() => setDate(v))}
+              />
+              <AppInput
+                label="Note"
+                maxLength={500}
+                value={note}
+                onChangeText={(v) => change(() => setNote(v))}
+              />
+            </View>
+          </Animated.View>
+        )}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: toolsOpen }}
+        onPress={() => setToolsOpen(!toolsOpen)}
+        style={{ alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center' }}
+      >
+        <Label tone="champagne">Entry options</Label>
+      </Pressable>
+      {toolsOpen && (
+        <Animated.View entering={revealOptions}>
+          <Row>
+            {!oneLine && (
+              <AppButton
+                label={keypad ? 'Keyboard' : 'Keypad'}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setKeypad(!keypad);
+                  setToolsOpen(false);
+                }}
+              />
+            )}
+            {kind === 'expense' && !old && (
+              <AppButton
+                label={oneLine ? 'Use amount field' : 'Type in one line'}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  if (oneLine && smart) {
+                    setAmount(String(smart.amountPaise / 100));
+                    setAccount(smart.accountId);
+                    setCategory(smart.categoryId ?? '');
+                    if (smart.note) {
+                      setNote([smart.note, note].filter(Boolean).join(' '));
+                      setDraft('');
+                    }
+                  }
+                  setOneLine(!oneLine);
+                  setToolsOpen(false);
+                }}
+              />
+            )}
+            {!old && !clipSuggestion && (
+              <AppButton label="Paste UPI" onPress={() => router.push('/upi-quick-fill')} />
+            )}
+            {kind === 'expense' && !old && !splitMode && (
+              <AppButton
+                label="Split bill"
+                onPress={() => change(() => { setSplitMode(true); setToolsOpen(false); })}
+              />
+            )}
+          </Row>
+        </Animated.View>
+      )}
+      {kind === 'expense' && !old && splitMode && (
         <>
-          <AppButton
-            label={splitMode ? '✓ Split bill on' : 'Split bill'}
-            onPress={() => change(() => setSplitMode(!splitMode))}
-          />
-          {splitMode &&
-            (() => {
+          <AppButton label="✓ Split bill on" onPress={() => change(() => setSplitMode(false))} />
+          {(() => {
               const total = smart?.amountPaise ?? paise(amount);
               const share = myShare.trim() === '' ? NaN : paise(myShare);
               const shareValid = total > 0 && Number.isSafeInteger(share) && share >= 0 && share < total;
@@ -741,6 +850,42 @@ export default function QuickAdd() {
         </>
       )}
     </BottomSheet>
+  );
+}
+
+function EntryPicker({ label, value, items, open, onToggle, onSelect }: {
+  label: string;
+  value: string;
+  items: [string, string][];
+  open: boolean;
+  onToggle: () => void;
+  onSelect: (value: string) => void;
+}) {
+  const c = useColors();
+  const selected = items.find(([id]) => id === value)?.[1];
+  return (
+    <View style={{ borderBottomWidth: 1, borderColor: c.raised }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label + ', ' + (selected ?? 'Choose')}
+        accessibilityState={{ expanded: open }}
+        onPress={onToggle}
+        style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
+        <Label>{label}</Label>
+        <Text style={[typography.body, { flex: 1, textAlign: 'right', color: c.champagne }]}>
+          {open ? 'Close' : selected ?? 'Choose'}
+        </Text>
+        <Text accessible={false} style={{ color: c.secondary }}>{open ? '−' : '⌄'}</Text>
+      </Pressable>
+      {open && (
+        <Animated.View entering={revealOptions}>
+          <View style={{ paddingBottom: 12 }}>
+            <Choices wrap items={items} value={value} onChange={onSelect} />
+          </View>
+        </Animated.View>
+      )}
+    </View>
   );
 }
 

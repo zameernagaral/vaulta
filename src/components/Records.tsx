@@ -11,11 +11,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
-import { money, view, type Summary } from '../services/summary';
+import { money, entryView, recordsView, recordsInsights, type Summary } from '../services/summary';
 import { formatRunwayLabel } from '../services/burnRate';
 import { PaceBar, PaceGaugeEmblem3D, paceTone } from './BurnRatePace3D';
 import { CashbackLinkEmblem3D, CashbackSavingsMeter } from './CashbackVault3D';
@@ -28,7 +28,6 @@ import { UpiPrism3D } from './UpiQuickFill3D';
 import { WrappedDeckEmblem3D } from './MoneyWrapped3D';
 import {
   AnimatedCashflowBar,
-  RecordsEmptyVault3D,
   RecordsEntryTransition,
   RecordsSectionTransition,
   RecordsVaultHero3D,
@@ -49,7 +48,6 @@ type DisplayRecord = {
   isFirstOfDay: boolean;
   dayTitle: string;
   dayNet: number;
-  timeStr: string;
 };
 
 const FILTER_ITEMS: readonly (readonly [KindFilter, string])[] = [
@@ -109,8 +107,7 @@ const MinimalFilterStrip = memo(function MinimalFilterStrip({
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             onPress={() => {
-              if (id === value) return;
-              void Haptics.selectionAsync().catch(() => {});
+              if (!active) void Haptics.selectionAsync().catch(() => {});
               onChange(id);
             }}
             style={({ pressed }) => [styles.modeTab, { opacity: pressed ? 0.68 : 1 }]}
@@ -187,7 +184,8 @@ const WhisperActionPill = memo(function WhisperActionPill({
 });
 
 /** Memoized 3D Hero Stage — isolated so filter switches never re-render the 3D sculpture. */
-const RecordsHeroStage = memo(function RecordsHeroStage({ s }: { s: Summary }) {
+const RecordsHeroStage = memo(function RecordsHeroStage({ s }: { s: ReturnType<typeof recordsView> }) {
+  const focused = useIsFocused();
   const c = useColors();
   const { tiltX, tiltY } = useRecordsGyroTilt(true);
   const netPaise = s.income - s.expense;
@@ -196,11 +194,12 @@ const RecordsHeroStage = memo(function RecordsHeroStage({ s }: { s: Summary }) {
 
   return (
     <RecordsSectionTransition delay={0} style={styles.framelessStage}>
-      <RecordsVaultHero3D mood={mood} tiltX={tiltX} tiltY={tiltY} size={104} animate />
+      <RecordsVaultHero3D mood={mood} tiltX={tiltX} tiltY={tiltY} size={72} animate={focused} />
       <View style={styles.stageNumbers}>
+        <Text style={[typography.hint, { color: c.secondary }]}>Net cash flow</Text>
         <Amount hero value={netPaise} align="center" />
         <Text style={[typography.hint, { color: c.secondary, textAlign: 'center' }]}>
-          {`+${money(s.income)} in  ·  −${money(s.expense)} out${s.streak > 0 ? `  ·  ${s.streak}d streak` : ''}`}
+          {`+${money(s.income)} in  ·  −${money(s.expense)} out`}
         </Text>
         <View style={styles.stageBarWrap}>
           <AnimatedCashflowBar income={s.income} expense={s.expense} />
@@ -239,7 +238,7 @@ const RecordsHeroStage = memo(function RecordsHeroStage({ s }: { s: Summary }) {
 });
 
 /** Memoized Quick-Action Strip — static 3D emblems keep scroll frame-times rock solid. */
-const WhisperQuickActions = memo(function WhisperQuickActions({ s }: { s: Summary }) {
+const WhisperQuickActions = memo(function WhisperQuickActions({ s }: { s: ReturnType<typeof recordsInsights> }) {
   return (
     <RecordsSectionTransition delay={25}>
       <ScrollView
@@ -291,7 +290,7 @@ const PulseCarousel = memo(function PulseCarousel({
   s,
   cardWidth,
 }: {
-  s: Summary;
+  s: ReturnType<typeof recordsInsights>;
   cardWidth: number;
 }) {
   const c = useColors();
@@ -507,7 +506,7 @@ const EntryRow = memo(function EntryRow({
   pending,
   timeStr,
 }: {
-  s: Summary;
+  s: ReturnType<typeof entryView>;
   row: Summary['records'][number];
   pending: boolean;
   timeStr?: string;
@@ -555,7 +554,7 @@ const EntryRow = memo(function EntryRow({
   const expenseLink = t.type === 'expense' ? s.cashback.byExpense.get(id) : undefined;
   const incomeLink = t.type === 'income' ? s.cashback.byCashback.get(id) : undefined;
   const isCashbackCandidate =
-    t.type === 'income' && s.cashback.unlinkedCandidates.some((item) => item.id === id);
+    expanded && t.type === 'income' && s.cashback.unlinkedCandidates.some((item) => item.id === id);
   const label =
     t.type === 'transfer'
       ? s.account(t.accountId) + ' → ' + s.account(t.toAccountId)
@@ -674,9 +673,21 @@ const EntryRow = memo(function EntryRow({
   );
 });
 
-export function RecordsFeed({ header }: { header: React.ReactElement }) {
+const RecordsTools = memo(function RecordsTools({ entry, cardWidth }: {
+  entry: ReturnType<typeof recordsView>;
+  cardWidth: number;
+}) {
   const { cache } = useLedger();
-  const s = view(cache);
+  const insights = recordsInsights(cache, entry);
+  return <>
+    <WhisperQuickActions s={insights} />
+    <PulseCarousel s={insights} cardWidth={cardWidth} />
+  </>;
+});
+
+export function RecordsFeed({ header }: { header: React.ReactElement | null }) {
+  const { cache } = useLedger();
+  const s = recordsView(cache);
   const pending = cache.pendingIds();
   return <RecordsFeedBody header={header} s={s} pending={pending} />;
 }
@@ -690,27 +701,28 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
   s,
   pending,
 }: {
-  header: React.ReactElement;
-  s: Summary;
+  header: React.ReactElement | null;
+  s: ReturnType<typeof recordsView>;
   pending: Set<string>;
 }) {
   const c = useColors();
   const { width } = useWindowDimensions();
+  const [panel, setPanel] = useState<'tools' | 'filter' | null>(null);
   const [kindFilter, setKindFilter] = useState<KindFilter>('');
 
   const handleFilterChange = useCallback((next: KindFilter) => {
+    setPanel(null);
     startTransition(() => {
       setKindFilter(next);
     });
   }, []);
 
-  const { displayRows, filteredNet } = useMemo(() => {
+  const displayRows = useMemo(() => {
     const today = localDate();
     const yesterday = localDate(new Date(Date.now() - 86400000));
     const filtered = kindFilter ? s.records.filter((r) => r.data.type === kindFilter) : s.records;
 
     const dayNetByDate = new Map<string, number>();
-    let totalNet = 0;
     const dates = new Array<string>(filtered.length);
 
     for (let i = 0; i < filtered.length; i++) {
@@ -718,7 +730,6 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
       const d = localDate(new Date(t.occurredAt));
       dates[i] = d;
       const delta = t.type === 'income' ? t.amountPaise : t.type === 'expense' ? -t.amountPaise : 0;
-      totalNet += delta;
       dayNetByDate.set(d, (dayNetByDate.get(d) ?? 0) + delta);
     }
 
@@ -731,11 +742,10 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
         isFirstOfDay: i === 0 || d !== dates[i - 1],
         dayTitle: d === today ? 'TODAY' : d === yesterday ? 'YESTERDAY' : d,
         dayNet: dayNetByDate.get(d) ?? 0,
-        timeStr: formatShortTime(row.data.occurredAt),
       };
     }
 
-    return { displayRows: rows, filteredNet: totalNet };
+    return rows;
   }, [kindFilter, s.records]);
 
   const pulseCardWidth = Math.max(264, Math.min(316, width - 52));
@@ -768,7 +778,6 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
             s={s}
             row={item.row}
             pending={pending.has(item.row.id)}
-            timeStr={item.timeStr}
           />
         </View>
       </RecordsEntryTransition>
@@ -781,37 +790,39 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
       <View style={{ gap: 20, marginBottom: 12 }}>
         {header}
         <RecordsHeroStage s={s} />
-        <WhisperQuickActions s={s} />
-        <PulseCarousel s={s} cardWidth={pulseCardWidth} />
-        <RecordsSectionTransition delay={70} style={styles.filterHeader}>
-          <MinimalFilterStrip
-            value={kindFilter}
-            onChange={handleFilterChange}
-            items={FILTER_ITEMS}
-          />
-          {displayRows.length > 0 && (
-            <Text
-              style={[
-                typography.tab,
-                typography.numeric,
-                { color: filteredNet >= 0 ? c.champagne : c.secondary },
-              ]}
-            >
-              {`${displayRows.length} · ${signedMoney(filteredNet)}`}
+        <View style={[styles.filterHeader, { borderColor: c.raised }]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: panel === 'filter' }}
+            accessibilityLabel={`Filter entries, ${kindFilter || 'all'}`}
+            onPress={() => setPanel(current => current === 'filter' ? null : 'filter')}
+            style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.65 : 1 }]}>
+            <Text style={[typography.body, { color: c.ink, fontWeight: '600' }]}>
+              {kindFilter ? FILTER_ITEMS.find(([id]) => id === kindFilter)?.[1] : 'All entries'}
             </Text>
-          )}
-        </RecordsSectionTransition>
+            <Text style={{ color: c.secondary }}>{panel === 'filter' ? '▴' : '▾'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: panel === 'tools' }}
+            accessibilityLabel="Tools & insights" onPress={() => setPanel(current => current === 'tools' ? null : 'tools')}
+            style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.65 : 1 }]}>
+            <Text style={[typography.hint, { color: c.secondary }]}>Tools &amp; insights</Text>
+            <Text style={{ color: c.secondary }}>{panel === 'tools' ? '−' : '+'}</Text>
+          </Pressable>
+        </View>
+        {panel === 'filter' && (
+          <MinimalFilterStrip value={kindFilter} onChange={handleFilterChange} items={FILTER_ITEMS} />
+        )}
+        {panel === 'tools' && <RecordsTools entry={s} cardWidth={pulseCardWidth} />}
       </View>
     ),
     [
       c.champagne,
       c.secondary,
-      displayRows.length,
-      filteredNet,
       handleFilterChange,
       header,
       kindFilter,
       pulseCardWidth,
+      panel,
+      c.ink,
+      c.raised,
       s,
     ],
   );
@@ -819,7 +830,6 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
   const listEmpty = useMemo(
     () => (
       <RecordsSectionTransition delay={60} style={styles.emptyStage}>
-        <RecordsEmptyVault3D size={80} />
         <Text accessibilityRole="header" style={[typography.section, { color: c.ink }]}>
           {kindFilter ? 'No matching entries' : 'No entries'}
         </Text>
@@ -828,10 +838,8 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
             ? `No ${kindFilter} entries logged this month.`
             : 'Tap + to log your first expense or income.'}
         </Text>
-        {kindFilter ? (
+        {!!kindFilter && (
           <AppButton label="Show all" onPress={() => handleFilterChange('')} />
-        ) : (
-          <AppButton label="Add first entry" onPress={() => router.push('/quick-add')} />
         )}
       </RecordsSectionTransition>
     ),
@@ -858,11 +866,11 @@ const RecordsFeedBody = memo(function RecordsFeedBody({
 
 export function SearchResults() {
   const { cache } = useLedger();
-  return <SearchFilters s={view(cache)} pending={cache.pendingIds()} />;
+  return <SearchFilters s={entryView(cache)} pending={cache.pendingIds()} />;
 }
 
 // Pre-indexes records once so typing filters with zero Date/string allocations per keystroke.
-function SearchFilters({ s, pending }: { s: Summary; pending: Set<string> }) {
+function SearchFilters({ s, pending }: { s: ReturnType<typeof entryView>; pending: Set<string> }) {
   const c = useColors();
   const [query, setQuery] = useState('');
   const [account, setAccount] = useState('');
@@ -1097,7 +1105,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.5,
     justifyContent: 'center',
   },
+  disclosure: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6 },
   filterHeader: {
+    flexWrap: 'wrap',
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

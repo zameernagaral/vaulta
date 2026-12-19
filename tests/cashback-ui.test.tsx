@@ -220,7 +220,9 @@ test('/quick-add displays expense linker for Amazon Pay income and saves linkedE
 
   await fireEvent.press(await screen.findByText('Income'));
   await fireEvent.changeText(screen.getByLabelText('Amount (₹)'), '100');
+  await fireEvent.press(screen.getByText('Account'));
   await fireEvent.press(screen.getByText('Amazon Pay'));
+  await fireEvent.press(screen.getByText('Category'));
   await fireEvent.press(screen.getByText('Refund & Cashback'));
 
   expect(await screen.findByText('Link to expense (Net Spend)')).toBeTruthy();
@@ -273,6 +275,7 @@ test('/records displays net spend subtitle on linked expenses and navigates to /
   );
 
   await renderRouter('app');
+  await fireEvent.press(await screen.findByLabelText('Tools & insights'));
 
   expect(await screen.findByText('Net-spend cashback')).toBeTruthy();
   expect(screen.getByText('₹200 cashback linked · Net spend ₹1,650')).toBeTruthy();

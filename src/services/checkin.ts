@@ -23,6 +23,14 @@ export function formatCheckinTime(value: string | null | undefined): string {
   return `${hour12}:${String(parsed.minute).padStart(2, '0')} ${period}`;
 }
 
+export function shiftCheckinTime(value: string | null | undefined, deltaMinutes: number): string {
+  const parsed = parseCheckinTime(value) ?? { hour: 22, minute: 0 };
+  const total = (((parsed.hour * 60 + parsed.minute + deltaMinutes) % 1440) + 1440) % 1440;
+  const hour = Math.floor(total / 60);
+  const minute = total % 60;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 export type CheckinSummary = {
   enabled: boolean;
   time: string | null;

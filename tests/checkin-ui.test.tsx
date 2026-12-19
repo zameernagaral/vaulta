@@ -167,3 +167,14 @@ test('minimalist Hick’s Law layout shows 3 choices, opens Quick Entry on previ
   await fireEvent.press(screen.getByText("Log today's cash/UPI?"));
   expect(await screen.findByText('10-second check-in')).toBeTruthy();
 });
+
+test('minimalist 3D stage keeps zero clutter and supports interactive 3D watch chime', async () => {
+  await renderRouter('app', { initialUrl: '/daily-checkin' });
+  expect(await screen.findByText('Off')).toBeTruthy();
+  expect(screen.queryByText('TODAY')).toBeNull();
+  expect(screen.queryByText('STREAK')).toBeNull();
+  expect(screen.queryByText('FINE-TUNE')).toBeNull();
+
+  await fireEvent.press(screen.getByLabelText('3D check-in watch set to 10:00 PM'));
+  expect(await screen.findByText('Chime ready · Opens Quick Entry')).toBeTruthy();
+});

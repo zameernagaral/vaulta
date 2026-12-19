@@ -3,7 +3,12 @@ import * as Haptics from 'expo-haptics';
 import { render } from '@testing-library/react-native';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import * as Reanimated from 'react-native-reanimated';
-import { UpiPrism3D } from '../src/components/UpiQuickFill3D';
+import {
+  UpiErrorOrb3D,
+  UpiPrism3D,
+  UpiProviderBadge3D,
+  UpiSavedSeal3D,
+} from '../src/components/UpiQuickFill3D';
 
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
@@ -67,7 +72,7 @@ test('/upi-quick-fill auto-detects GPay clipboard snippet and fills Quick Entry 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
   expect(screen.getByLabelText('₹180')).toBeTruthy();
   expect(screen.getByText('Chai Point · GPay')).toBeTruthy();
-  expect(screen.getByText('Snacks & Tea')).toBeTruthy();
+  expect(screen.getByText(/Snacks & Tea/)).toBeTruthy();
 
   await fireEvent.press(screen.getByText('✓ Fill Quick Entry'));
 
@@ -162,6 +167,7 @@ test('/upi-quick-fill allows 1-tap category and account override before filling 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Adjust'));
   await fireEvent.press(screen.getByText('Groceries'));
   await fireEvent.press(screen.getByText('Cash'));
   await fireEvent.press(screen.getByText('✓ Fill Quick Entry'));
@@ -189,6 +195,68 @@ test('UpiPrism3D renders active and inactive 3D models cleanly with reduced moti
 
   const inactiveView = await render(<UpiPrism3D size={36} active={false} animate />);
   await inactiveView.unmount();
+});
+
+test('/upi-quick-fill supports 1-tap Save now with 3D saved seal and Paste another reset', async () => {
+  (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
+
+  await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+
+  expect(await screen.findByText('GPay · Expense')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText('✓ Save ₹180'));
+
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  expect(mockSave).toHaveBeenCalledWith(
+    'transactions',
+    expect.objectContaining({
+      type: 'expense',
+      amountPaise: 18000,
+      note: 'Chai Point · GPay',
+    }),
+  );
+  expect(await screen.findByText('Saved to ledger')).toBeTruthy();
+  expect(screen.getByLabelText('₹180')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText('Paste another'));
+  expect(await screen.findByText('Ready for a UPI snippet')).toBeTruthy();
+});
+
+test('/upi-quick-fill collapses details behind Adjust and toggles Hide details', async () => {
+  (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
+
+  await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+
+  expect(await screen.findByText('GPay · Expense')).toBeTruthy();
+  expect(screen.queryByLabelText('UPI payment snippet')).toBeNull();
+
+  await fireEvent.press(screen.getByText('Adjust'));
+  expect(await screen.findByLabelText('UPI payment snippet')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText('Hide details'));
+  expect(screen.queryByLabelText('UPI payment snippet')).toBeNull();
+});
+
+test('new 3D UPI models (ProviderBadge, ErrorOrb, SavedSeal) render cleanly with reduced motion', async () => {
+  mockReduced = true;
+  for (const provider of ['GPay', 'PhonePe', 'Paytm', 'Amazon Pay', 'BHIM', 'UPI'] as const) {
+    const view = await render(<UpiProviderBadge3D provider={provider} size={40} animate />);
+    await view.unmount();
+  }
+  const errView = await render(<UpiErrorOrb3D message="No UPI amount" />);
+  expect(errView.getByText('No UPI amount')).toBeTruthy();
+  await errView.unmount();
+
+  const sealView = await render(
+    <UpiSavedSeal3D
+      amountLabel="₹180"
+      summary="Chai Point · GPay"
+      onPasteAnother={jest.fn()}
+      onDone={jest.fn()}
+    />,
+  );
+  expect(sealView.getByText('Saved to ledger')).toBeTruthy();
+  await sealView.unmount();
 });
 
 test('/quick-add opened with pre-filled UPI params saves in 1 tap', async () => {
@@ -246,6 +314,7 @@ test('/upi-quick-fill allows 1-tap category and account override before filling 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Adjust'));
   await fireEvent.press(screen.getByText('Groceries'));
   await fireEvent.press(screen.getByText('Cash'));
   await fireEvent.press(screen.getByText('✓ Fill Quick Entry'));
@@ -273,4 +342,66 @@ test('UpiPrism3D renders active and inactive 3D models cleanly with reduced moti
 
   const inactiveView = await render(<UpiPrism3D size={36} active={false} animate />);
   await inactiveView.unmount();
+});
+
+test('/upi-quick-fill supports 1-tap Save now with 3D saved seal and Paste another reset', async () => {
+  (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
+
+  await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+
+  expect(await screen.findByText('GPay · Expense')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText('✓ Save ₹180'));
+
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  expect(mockSave).toHaveBeenCalledWith(
+    'transactions',
+    expect.objectContaining({
+      type: 'expense',
+      amountPaise: 18000,
+      note: 'Chai Point · GPay',
+    }),
+  );
+  expect(await screen.findByText('Saved to ledger')).toBeTruthy();
+  expect(screen.getByLabelText('₹180')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText('Paste another'));
+  expect(await screen.findByText('Ready for a UPI snippet')).toBeTruthy();
+});
+
+test('/upi-quick-fill collapses details behind Adjust and toggles Hide details', async () => {
+  (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
+
+  await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+
+  expect(await screen.findByText('GPay · Expense')).toBeTruthy();
+  expect(screen.queryByLabelText('UPI payment snippet')).toBeNull();
+
+  await fireEvent.press(screen.getByText('Adjust'));
+  expect(await screen.findByLabelText('UPI payment snippet')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText('Hide details'));
+  expect(screen.queryByLabelText('UPI payment snippet')).toBeNull();
+});
+
+test('new 3D UPI models (ProviderBadge, ErrorOrb, SavedSeal) render cleanly with reduced motion', async () => {
+  mockReduced = true;
+  for (const provider of ['GPay', 'PhonePe', 'Paytm', 'Amazon Pay', 'BHIM', 'UPI'] as const) {
+    const view = await render(<UpiProviderBadge3D provider={provider} size={40} animate />);
+    await view.unmount();
+  }
+  const errView = await render(<UpiErrorOrb3D message="No UPI amount" />);
+  expect(errView.getByText('No UPI amount')).toBeTruthy();
+  await errView.unmount();
+
+  const sealView = await render(
+    <UpiSavedSeal3D
+      amountLabel="₹180"
+      summary="Chai Point · GPay"
+      onPasteAnother={jest.fn()}
+      onDone={jest.fn()}
+    />,
+  );
+  expect(sealView.getByText('Saved to ledger')).toBeTruthy();
+  await sealView.unmount();
 });

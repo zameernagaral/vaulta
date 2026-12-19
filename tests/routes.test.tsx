@@ -10,6 +10,9 @@ const mockPending = jest.fn(() => new Set<string>());
 const mockSave = jest.fn();
 const mockData = require('../src/services/model').seeds(1);
 
+const mockList = jest.fn((kind: string) => mockData.filter((r: { kind: string }) => r.kind === kind));
+const mockReady = jest.fn(() => true);
+
 jest.mock('../src/services/session', () => ({
   useFirebaseSession: () => ({
     access: mockAccess,
@@ -26,8 +29,8 @@ jest.mock('../src/services/session', () => ({
               uid: 'alice',
               period: '2026-12',
               pendingIds: mockPending,
-              ready: true,
-              list: (kind: string) => mockData.filter((r: { kind: string }) => r.kind === kind),
+              get ready() { return mockReady(); },
+              list: mockList,
             },
             status: 'Changes pending',
             sync: jest.fn(),
@@ -68,9 +71,18 @@ test('quick entry expands and accepts an expense', async () => {
   mockAccess = 'active';
   await renderRouter('app');
   await fireEvent.press(await screen.findByLabelText('Add transaction'));
-  await fireEvent.press(await screen.findByText('Expand'));
-  expect(screen.getByText('Collapse')).toBeTruthy();
-  await fireEvent.changeText(screen.getByLabelText('Expense'), '180 snacks upi lite');
+  await fireEvent.press(await screen.findByLabelText('Expand'));
+  expect(screen.getByLabelText('Collapse')).toBeTruthy();
+  expect(screen.queryByText('Type in one line')).toBeNull();
+  await fireEvent.press(await screen.findByText('Entry options'));
+  await fireEvent.press(await screen.findByText('Type in one line'));
+  mockList.mockClear();
+  mockReady.mockClear();
+  for (const text of ['180 snacks c', '180 snacks cash', '180 snacks upi lite']) {
+    await fireEvent.changeText(screen.getByLabelText('Expense'), text);
+  }
+  expect(mockList).not.toHaveBeenCalled();
+  expect(mockReady).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue('180 snacks upi lite')).toBeTruthy();
   expect(await screen.findByText(/Snacks & Tea · UPI Lite/)).toBeTruthy();
   await fireEvent.press(screen.getByText('✓ Save'));
@@ -144,6 +156,9 @@ test('a rejected local save keeps the draft and skips coin feedback until retry'
   });
   await renderRouter('app');
   await fireEvent.press(await screen.findByLabelText('Add transaction'));
+  expect(screen.queryByText('Type in one line')).toBeNull();
+  await fireEvent.press(await screen.findByText('Entry options'));
+  await fireEvent.press(await screen.findByText('Type in one line'));
   await fireEvent.changeText(await screen.findByLabelText('Expense'), '180 snacks upi lite');
   await fireEvent.press(screen.getByText('✓ Save'));
   expect(screen.getByText(/Could not save/)).toBeTruthy();
@@ -151,4 +166,48 @@ test('a rejected local save keeps the draft and skips coin feedback until retry'
   expect(screen.getByDisplayValue('180 snacks upi lite')).toBeTruthy();
   await fireEvent.press(screen.getByText('✓ Save'));
   expect(screen.getByText('Saved')).toBeTruthy();
+});
+
+test('quick entry keeps date, note and category when details close or the selected type is tapped', async () => {
+  mockAccess = 'active';
+  await renderRouter('app', { initialUrl: '/quick-add' });
+  expect(screen.queryByLabelText('Note')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Amount (₹)'), '80');
+  expect(screen.queryByText('Snacks & Tea')).toBeNull();
+  await fireEvent.press(screen.getByText('Category'));
+  await fireEvent.press(screen.getByText('Snacks & Tea'));
+  await fireEvent.press(screen.getByText('Expense'));
+  await fireEvent.press(screen.getByLabelText('Date and note'));
+  await fireEvent.changeText(screen.getByLabelText('Date (YYYY-MM-DD)'), '2026-12-03');
+  await fireEvent.changeText(screen.getByLabelText('Note'), 'Tea for two');
+  await fireEvent.press(screen.getByLabelText('Date and note'));
+  expect(screen.getByText('2026-12-03 · Tea for two')).toBeTruthy();
+  await fireEvent.press(screen.getByText('✓ Save'));
+  expect(mockSave).toHaveBeenCalledWith('transactions', expect.objectContaining({
+    amountPaise: 8000,
+    categoryId: 'category_1',
+    occurredAt: new Date('2026-12-03T12:00:00').toISOString(),
+    note: 'Tea for two',
+  }), undefined);
+});
+
+test('Manage groups account and category destinations and returns from a selected child', async () => {
+  mockAccess = 'active';
+  await renderRouter('app');
+  await fireEvent.press(await screen.findByRole('tab', { name: 'Manage' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Accounts' }));
+  expect(await screen.findByRole('header', { name: 'Accounts' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Manage', selected: true }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Categories' }));
+  expect(await screen.findByRole('header', { name: 'Categories' })).toBeTruthy();
+});
+
+test.each(['accounts', 'categories', 'budgets'])('%s opens without reading unrelated insights', async (route) => {
+  mockAccess = 'active';
+  mockList.mockClear();
+  await renderRouter('app', { initialUrl: '/' + route });
+  expect(mockList).toHaveBeenCalledWith('transactions');
+  for (const kind of ['ious', 'impulses', 'goals']) {
+    expect(mockList).not.toHaveBeenCalledWith(kind);
+  }
 });

@@ -25,7 +25,7 @@ import {
   type BudgetOverview,
 } from '../services/budgets';
 import { useLedger } from '../services/navigation';
-import { money, shift, type Summary } from '../services/summary';
+import { money, shift, type budgetView } from '../services/summary';
 import { type as typography, useColors } from '../theme/tokens';
 import {
   AnimatedBudgetMeter,
@@ -70,7 +70,7 @@ const BudgetSingleStage3D = memo(function BudgetSingleStage3D({
   onCopy,
   onSetLimit,
 }: {
-  s: Summary;
+  s: ReturnType<typeof budgetView>;
   overview: BudgetOverview;
   selected: BudgetInsight | null;
   tiltX: SharedValue<number>;
@@ -640,7 +640,7 @@ const TOOL_LINKS = [
 /**
  * Pure Hick's Law Minimalist Budgets Experience — tuned for instant mount & 60/120fps scrolling.
  */
-export function BudgetsHub({ s }: { s: Summary }) {
+export function BudgetsHub({ s }: { s: ReturnType<typeof budgetView> }) {
   const c = useColors();
   const ledger = useLedger();
   const focused = useIsFocused();

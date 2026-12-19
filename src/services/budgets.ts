@@ -1,6 +1,6 @@
 import type { PaceItem } from './burnRate';
 import { resolveCategoryVisual, type CategoryIconId, type CategoryThemeSpec } from './categories';
-import type { Summary } from './summary';
+import type { budgetView } from './summary';
 
 export type BudgetHealth = 'healthy' | 'near' | 'over' | 'unset';
 export type BudgetFilter = 'all' | 'active' | 'attention';
@@ -68,7 +68,7 @@ export function budgetHealthLabel(health: BudgetHealth): string {
   }
 }
 
-export function computeDaysLeft(s: Summary): number {
+export function computeDaysLeft(s: ReturnType<typeof budgetView>): number {
   const clock = s.burnRate.clock;
   if (clock.daysRemaining > 0) return clock.daysRemaining;
   return s.current ? 1 : Math.max(1, s.days);
@@ -93,7 +93,7 @@ export function computeQuickAdjustLimit(currentLimitPaise: number, deltaPaise: n
   return Math.max(50_000, currentLimitPaise + deltaPaise);
 }
 
-export function buildBudgetInsights(s: Summary): BudgetInsight[] {
+export function buildBudgetInsights(s: ReturnType<typeof budgetView>): BudgetInsight[] {
   const daysLeft = computeDaysLeft(s);
   const paceByCategory = new Map(s.burnRate.categories.map((p) => [p.id, p]));
   const recentByCategory = new Map<string, BudgetRecentTx[]>();
@@ -184,7 +184,7 @@ export function filterAndSortBudgets(
   });
 }
 
-export function computeBudgetOverview(s: Summary, insights: BudgetInsight[]): BudgetOverview {
+export function computeBudgetOverview(s: ReturnType<typeof budgetView>, insights: BudgetInsight[]): BudgetOverview {
   const daysLeft = computeDaysLeft(s);
   const totalLimitPaise = s.limit;
   const totalSpentPaise = s.expense;

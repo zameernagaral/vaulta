@@ -9,6 +9,7 @@ import {
   CHECKIN_NOTIFICATION_TITLE,
   formatCheckinTime,
   parseCheckinTime,
+  shiftCheckinTime,
   summarizeCheckin,
 } from '../src/services/checkin';
 import { Ledger } from '../src/services/ledger';
@@ -111,6 +112,11 @@ test('parseCheckinTime and formatCheckinTime validate HH:MM strings', () => {
   expect(formatCheckinTime('12:30')).toBe('12:30 PM');
   expect(formatCheckinTime('bad')).toBe('Off');
   expect(formatCheckinTime(null)).toBe('Off');
+
+  expect(shiftCheckinTime('22:00', 15)).toBe('22:15');
+  expect(shiftCheckinTime('22:00', -15)).toBe('21:45');
+  expect(shiftCheckinTime('23:50', 15)).toBe('00:05');
+  expect(shiftCheckinTime('00:05', -15)).toBe('23:50');
 });
 
 test('summarizeCheckin computes today totals, deleted filter, streak, and next fire label', () => {

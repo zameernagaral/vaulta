@@ -35,7 +35,7 @@ export function shift(period: string, by: number) {
   const [year, m] = period.split('-').map(Number);
   return localDate(new Date(year, m - 1 + by, 1)).slice(0, 7);
 }
-export function view(cache: Cache) {
+export function entryView(cache: Cache) {
   const period = cache.period;
   const [year, m] = period.split('-').map(Number);
   const days = new Date(year, m, 0).getDate();
@@ -62,9 +62,10 @@ export function view(cache: Cache) {
     .filter((c) => !c.data.redirect)
     .map((c) => ({ ...c, data: { ...c.data, usageCount: usage.get(c.id) ?? 0 } }))
     .sort((a, b) => b.data.usageCount - a.data.usageCount);
-  const category = (id: string | null) =>
-    categories.find((c) => c.id === resolve(id ?? ''))?.data.name ?? 'Transfer';
-  const account = (id: string | null) => accounts.find((a) => a.id === id)?.data.name ?? 'Archived';
+  const categoryNames = new Map(categories.map(row => [row.id, row.data.name]));
+  const accountNames = new Map(accounts.map(row => [row.id, row.data.name]));
+  const category = (id: string | null) => categoryNames.get(resolve(id ?? '')) ?? 'Transfer';
+  const account = (id: string | null) => (id === null ? undefined : accountNames.get(id)) ?? 'Archived';
   const records = cache
     .list('transactions')
     .filter((r) => !r.data.deletedAt)
@@ -89,20 +90,27 @@ export function view(cache: Cache) {
   }
   const income = cashback.netIncomePaise;
   const expense = cashback.netExpensePaise;
-  const safe = budgetHealth(
-    limit,
-    expense,
-    current ? days - Number(today.slice(-2)) + 1 : days,
-  ).safeToday;
+  return {
+    accounts, active: accounts.filter((a) => !a.data.isArchived), categories, category,
+    account, records, spent, limits, expense, income, limit, resolve, current, period, days,
+    today, cashback,
+  };
+}
+
+export function recordsView(cache: Cache) {
+  const entry = entryView(cache);
+  const { today } = entry;
   const profile = cache.list('profile')[0]?.data;
   const streak =
     profile?.lastLogDate && Date.parse(today) - Date.parse(profile.lastLogDate) <= 86400000
       ? profile.streakCount
       : 0;
-  const ious = summarizeIous(cache);
-  const impulses = summarizeImpulses(cache);
-  const spendable = summarizeSpendable(accounts);
-  const burnRate = summarizeBurnRate({
+  return { ...entry, streak, spendable: summarizeSpendable(entry.accounts) };
+}
+
+function budgetBurnRate(entry: ReturnType<typeof entryView>) {
+  const { period, days, today, limit, expense, categories, limits, spent } = entry;
+  return summarizeBurnRate({
     period,
     daysInMonth: days,
     today,
@@ -117,6 +125,23 @@ export function view(cache: Cache) {
         spentPaise: spent.get(c.id) ?? 0,
       })),
   });
+}
+
+export function budgetView(cache: Cache) {
+  const entry = entryView(cache);
+  return { ...entry, burnRate: budgetBurnRate(entry) };
+}
+
+export function recordsInsights(cache: Cache, entry: ReturnType<typeof recordsView>) {
+  const { period, days, today, limit, expense, current, records, cashback } = entry;
+  const safe = budgetHealth(
+    limit,
+    expense,
+    current ? days - Number(today.slice(-2)) + 1 : days,
+  ).safeToday;
+  const ious = summarizeIous(cache);
+  const impulses = summarizeImpulses(cache);
+  const burnRate = budgetBurnRate(entry);
   const heatmap = summarizeHeatmap({
     period,
     daysInMonth: days,
@@ -126,6 +151,12 @@ export function view(cache: Cache) {
     netExpenseById: cashback.byExpense,
   });
   const checkin = summarizeCheckin(cache);
+  return { ...entry, safe, ious, impulses, burnRate, heatmap, checkin };
+}
+
+export function view(cache: Cache) {
+  const insights = recordsInsights(cache, recordsView(cache));
+  const { today, period, records, account, resolve, category } = insights;
   const liquidJars = summarizeLiquidJars(cache.list('goals'), today);
   const prevRecords =
     typeof cache.transactionsFor === 'function' ? cache.transactionsFor(shift(period, -1)) : null;
@@ -138,37 +169,10 @@ export function view(cache: Cache) {
     resolve,
     category,
   });
-  return {
-    accounts,
-    active: accounts.filter((a) => !a.data.isArchived),
-    categories,
-    category,
-    account,
-    records,
-    spent,
-    limits,
-    expense,
-    income,
-    limit,
-    safe,
-    resolve,
-    current,
-    period,
-    days,
-    streak,
-    ious,
-    impulses,
-    spendable,
-    cashback,
-    burnRate,
-    heatmap,
-    checkin,
-    liquidJars,
-    wrapped,
-  };
+  return { ...insights, liquidJars, wrapped };
 }
 export type Summary = ReturnType<typeof view>;
-export function crossesLimit(s: Summary, t: Entry, old?: Entry) {
+export function crossesLimit(s: Pick<Summary, 'resolve' | 'limits' | 'spent'>, t: Entry, old?: Entry) {
   if (t.type !== 'expense' || !t.categoryId) return false;
   const id = s.resolve(t.categoryId);
   const cap = s.limits.get(id),

@@ -13,6 +13,8 @@ jest.mock('expo-notifications', () => ({
 }));
 // Native gesture bindings require a UI runtime. Exercise the accessible row actions in Jest.
 jest.mock('react-native-gesture-handler', () => ({
+  GestureDetector: require('react-native').View,
+  usePanGesture: (config: unknown) => config,
   GestureHandlerRootView: require('react-native').View,
 }));
 jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => require('react-native').View);

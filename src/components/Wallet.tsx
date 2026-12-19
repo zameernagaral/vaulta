@@ -24,7 +24,7 @@ import {
 } from '../services/accounts';
 import { useLedger } from '../services/navigation';
 import { isAccountProtected, withProtectedFlag } from '../services/spendable';
-import { money, type Summary } from '../services/summary';
+import { money, type recordsView } from '../services/summary';
 import { type as typography, useColors } from '../theme/tokens';
 import {
   AccountSectionTransition,
@@ -474,7 +474,7 @@ function MinimalAccountTile({
 }
 
 /** Minimalist Hick's Law Accounts experience: 1 3D Stage + 3-choice switch + clean 2-col grid. */
-export function Wallet({ s }: { s: Summary }) {
+export function Wallet({ s }: { s: ReturnType<typeof recordsView> }) {
   const c = useColors();
   const ledger = useLedger();
   const [filter, setFilter] = useState<AccountFilter>('all');
@@ -535,7 +535,7 @@ export function Wallet({ s }: { s: Summary }) {
     };
   }, [focused, reduce, x, y]);
 
-  function toggleShield(item: Summary['accounts'][number]) {
+  function toggleShield(item: ReturnType<typeof recordsView>['accounts'][number]) {
     setError('');
     if (timerRef.current) clearTimeout(timerRef.current);
     try {

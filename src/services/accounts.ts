@@ -141,7 +141,7 @@ export function getAccountTheme(type: string): AccountThemeSpec {
   return ACCOUNT_THEMES[(type as AccountTypeId) in ACCOUNT_THEMES ? (type as AccountTypeId) : 'wallet'];
 }
 
-export function buildAccountInsights(s: Summary): AccountInsight[] {
+export function buildAccountInsights(s: Pick<Summary, 'accounts' | 'records' | 'category' | 'account'>): AccountInsight[] {
   const positiveTotal = s.accounts.reduce(
     (sum, row) => (!row.data.isArchived && row.data.balance > 0 ? sum + row.data.balance : sum),
     0,

@@ -243,6 +243,8 @@ test('ImpulseSkipAnimation respects reduced motion and invokes onComplete', asyn
 
 test('Records screen renders the Impulse vault entry card', async () => {
   await renderRouter('app', { initialUrl: '/(tabs)/records' });
+  expect(screen.queryByText('Open vault')).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Tools & insights', expanded: false }));
   expect(await screen.findByText('Impulse vault')).toBeTruthy();
   expect(screen.getByText('Open vault')).toBeTruthy();
 });

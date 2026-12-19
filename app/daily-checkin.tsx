@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -11,14 +11,17 @@ import {
 } from '../src/components/DailyCheckin3D';
 import { AppButton } from '../src/components/kit';
 import { Label, Problem } from '../src/components/ui';
-import { DEFAULT_CHECKIN_TIME, formatCheckinTime } from '../src/services/checkin';
+import {
+  DEFAULT_CHECKIN_TIME,
+  formatCheckinTime,
+  summarizeCheckin,
+} from '../src/services/checkin';
 import { useLedger } from '../src/services/navigation';
 import { checkinReminderHelp, setCheckinReminder } from '../src/services/reminders';
-import { view } from '../src/services/summary';
 
 export default function DailyCheckinScreen() {
   const ledger = useLedger();
-  const { checkin } = view(ledger.cache);
+  const checkin = summarizeCheckin(ledger.cache);
 
   const [selectedTime, setSelectedTime] = useState<string>(
     checkin.time ?? DEFAULT_CHECKIN_TIME,
@@ -26,9 +29,12 @@ export default function DailyCheckinScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [statusNote, setStatusNote] = useState('');
+  const [celebrationCount, setCelebrationCount] = useState(0);
 
-  const openQuickAdd = () =>
-    router.push({ pathname: '/quick-add', params: { source: 'checkin' } });
+  const openQuickAdd = useCallback(
+    () => router.push({ pathname: '/quick-add', params: { source: 'checkin' } }),
+    [],
+  );
 
   async function enableAt(time: string) {
     if (busy) return;
@@ -39,6 +45,7 @@ export default function DailyCheckinScreen() {
       await setCheckinReminder(ledger.cache.uid, time, true);
       ledger.setDailyReminderTime(time);
       setSelectedTime(time);
+      setCelebrationCount((n) => n + 1);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setStatusNote(`Scheduled nightly at ${formatCheckinTime(time)}.`);
     } catch (err) {
@@ -115,6 +122,7 @@ export default function DailyCheckinScreen() {
         <CheckinHeroCard
           checkin={checkin}
           selectedTime={selectedTime}
+          celebrationTrigger={celebrationCount}
           onPreviewPress={openQuickAdd}
         />
       </CheckinSectionTransition>

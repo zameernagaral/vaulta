@@ -11,6 +11,7 @@ import {
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
 
+const mockSelectMonth = jest.fn();
 const mockSelection = jest.fn(async () => {});
 const mockImpact = jest.fn(async () => {});
 jest.mock('expo-haptics', () => ({
@@ -24,6 +25,8 @@ jest.mock('expo-haptics', () => ({
 let mockReduced = false;
 let mockSeq = 0;
 let mockRows: { kind: string; id: string; data: Record<string, unknown> }[] = [];
+const mockList = jest.fn((kind: string) => mockRows.filter(row => row.kind === kind));
+const mockTransactionsFor = jest.fn(() => []);
 const mockSave = jest.fn((kind: string, data: Record<string, unknown>, id?: string) => {
   const docId = id ?? 'doc_' + ++mockSeq;
   const idx = mockRows.findIndex((r) => r.kind === kind && r.id === docId);
@@ -39,6 +42,7 @@ jest.mock('../src/services/session', () => ({
     unlock: jest.fn(async () => {}),
     ledger: {
       online: true,
+      selectMonth: mockSelectMonth,
       save: mockSave,
       setTheme: jest.fn(),
       cache: {
@@ -46,7 +50,8 @@ jest.mock('../src/services/session', () => ({
         period: '2026-12',
         pendingIds: () => new Set(),
         ready: true,
-        list: (kind: string) => mockRows.filter((r) => r.kind === kind),
+        list: mockList,
+        transactionsFor: mockTransactionsFor,
       },
       status: '',
       sync: jest.fn(),
@@ -106,7 +111,8 @@ test('Records renders 3D Ledger Hero, spins on tap with haptic, and filters by t
   await fireEvent.press(hero3D);
   expect(mockImpact).toHaveBeenCalledTimes(1);
 
-  // Minimalist underline type filter tabs filter cleanly
+  expect(screen.queryByText('Transfer')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Filter entries, all'));
   expect(screen.getByText('All')).toBeTruthy();
   expect(screen.getByText('Expense')).toBeTruthy();
   expect(screen.getByText('Income')).toBeTruthy();
@@ -118,10 +124,25 @@ test('Records renders 3D Ledger Hero, spins on tap with haptic, and filters by t
   expect(screen.queryByText(/Freelance payout/)).toBeNull();
 
   // Filter to empty type shows friendly reset CTA
+  expect(screen.queryByText('Transfer')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Filter entries, expense'));
   await fireEvent.press(screen.getByText('Transfer'));
   expect(await screen.findByText('No matching entries')).toBeTruthy();
   await fireEvent.press(screen.getByText('Show all'));
   expect(await screen.findByText(/Freelance payout/)).toBeTruthy();
+});
+
+test('Month navigation opens on demand and handles the year boundary', async () => {
+  await renderRouter('app', { initialUrl: '/records' });
+  const month = await screen.findByLabelText('Change month, December 2026');
+  expect(screen.queryByLabelText('Next month')).toBeNull();
+  await fireEvent.press(month);
+  await fireEvent.press(screen.getByLabelText('Next month'));
+  expect(mockSelectMonth).toHaveBeenCalledWith('2027-01');
+  await fireEvent.press(screen.getByLabelText('Previous month'));
+  expect(mockSelectMonth).toHaveBeenCalledWith('2026-11');
+  await fireEvent.press(month);
+  expect(screen.queryByLabelText('Previous month')).toBeNull();
 });
 
 test('Tapping a transaction row expands inline Edit/Delete actions instead of blocking Alert', async () => {
@@ -164,4 +185,15 @@ test('Records 3D primitives render cleanly with reduced motion enabled', async (
 
   const lens = await render(<SearchLens3D />);
   await lens.unmount();
+});
+
+test('Records defers insight reads until expanded and skips monthly recap history', async () => {
+  await renderRouter('app', { initialUrl: '/records' });
+  expect(mockList).toHaveBeenCalledWith('transactions');
+  expect(mockList).not.toHaveBeenCalledWith('ious');
+  expect(mockList).not.toHaveBeenCalledWith('impulses');
+  await fireEvent.press(screen.getByLabelText('Tools & insights'));
+  expect(mockList).toHaveBeenCalledWith('ious');
+  expect(mockList).toHaveBeenCalledWith('impulses');
+  expect(mockTransactionsFor).not.toHaveBeenCalled();
 });

@@ -1,11 +1,12 @@
+import { LedgerTopBar } from './LedgerTopBar';
 import { useLedger } from '../services/navigation';
 import { shift } from '../services/summary';
 import { Label, Row, Skeleton } from './ui';
 import { RecordsFeed } from './Records';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { ScrollView, Text, View } from 'react-native';
-import { type, useColors } from '../theme/tokens';
+import { ScrollView, View } from 'react-native';
+import { useColors } from '../theme/tokens';
 import { LedgerRows } from './LedgerRows';
 import { AppButton, ScreenShell } from './kit';
 
@@ -19,58 +20,25 @@ export function LedgerScreen({
   const ledger = useLedger(),
     { cache, status } = ledger;
   const period = cache.period;
-  const header = (
-    <View style={{ gap: 8 }}>
-      {name !== 'Categories' && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <AppButton
-            label="Previous month"
-            onPress={() => ledger.selectMonth(shift(period, -1))}
-            icon={<SymbolView name={{ android: 'chevron_left' }} tintColor={c.ink} />}
-          />
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Label>
-              {new Date(period + '-01T12:00:00').toLocaleDateString('en-IN', {
-                month: 'long',
-                year: 'numeric',
-              })}
-            </Label>
-            {status === 'Syncing…' && <Label small>{status}</Label>}
-          </View>
-          <AppButton
-            label="Next month"
-            onPress={() => ledger.selectMonth(shift(period, 1))}
-            icon={<SymbolView name={{ android: 'chevron_right' }} tintColor={c.ink} />}
-          />
-        </View>
-      )}
-      {!!status && status !== 'Syncing…' && (
-        <Row>
-          <Label small>{status}</Label>
-          <AppButton label="Retry" onPress={() => void ledger.sync()} />
-        </Row>
-      )}
-    </View>
-  );
+  const header = status === 'Syncing…' ? (
+    <Label small>{status}</Label>
+  ) : status ? (
+    <Row>
+      <Label small>{status}</Label>
+      <AppButton label="Retry" onPress={() => void ledger.sync()} />
+    </Row>
+  ) : null;
   return (
     <ScreenShell tab>
-      <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text accessibilityRole="header" style={[type.title, { flex: 1, color: c.ink }]}>
-          {name}
-        </Text>
-        {name === 'Records' && cache.ready && (
-          <AppButton
-            label="Search"
-            onPress={() => router.push('/search')}
-            icon={<SymbolView name={{ android: 'search' }} tintColor={c.ink} />}
-          />
-        )}
-        <AppButton
-          label="Settings"
-          onPress={() => router.push('/settings')}
-          icon={<SymbolView name={{ android: 'settings' }} tintColor={c.ink} />}
-        />
-      </View>
+      <LedgerTopBar
+        title={name}
+        month={name === 'Categories' ? undefined : {
+          period,
+          previous: () => ledger.selectMonth(shift(period, -1)),
+          next: () => ledger.selectMonth(shift(period, 1)),
+        }}
+        onSearch={name === 'Records' && cache.ready ? () => router.push('/search') : undefined}
+      />
       {cache.ready && name === 'Records' ? (
         <RecordsFeed header={header} />
       ) : (
@@ -95,7 +63,7 @@ export function LedgerScreen({
             fab
             label="Add transaction"
             onPress={() => router.push('/quick-add')}
-            icon={<SymbolView name={{ android: 'add' }} tintColor={c.canvas} />}
+            icon={<SymbolView name={{ ios: 'plus', android: 'add' }} tintColor={c.canvas} />}
           />
         </View>
       )}

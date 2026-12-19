@@ -65,7 +65,9 @@ test('Quick Entry ₹600 ÷4 creates ₹150 expense and 3 separate pending IOUs'
   await renderRouter('app', { initialUrl: '/quick-add?split=1' });
 
   await fireEvent.changeText(await screen.findByLabelText('Amount (₹)'), '600');
+  await fireEvent.press(screen.getByText('Account'));
   await fireEvent.press(screen.getByText('UPI Lite'));
+  await fireEvent.press(screen.getByText('Category'));
   await fireEvent.press(screen.getByText('Food & Dining'));
   await fireEvent.press(screen.getByText('÷4'));
 

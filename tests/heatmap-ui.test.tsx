@@ -184,6 +184,7 @@ test('Records and Analysis tabs render compact 3D heatmap card and navigate to /
   seedHeatmapData();
 
   await renderRouter('app');
+  await fireEvent.press(await screen.findByLabelText('Tools & insights'));
 
   expect(await screen.findByText('16 of 18 days ₹0 · 1d streak')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('Open monthly no-spend day heatmap'));

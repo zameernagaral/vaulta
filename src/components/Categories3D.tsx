@@ -38,7 +38,7 @@ import {
   type CategoryThemeId,
   type CategoryThemeSpec,
 } from '../services/categories';
-import { money, type Summary } from '../services/summary';
+import { money, type entryView } from '../services/summary';
 import { palettes, radius, space, type as typography, useColors } from '../theme/tokens';
 import { AppButton, AppInput, EmptyState } from './kit';
 import { Amount, Label, editor } from './ui';
@@ -734,7 +734,7 @@ function CategoryFadeSlide({
 const INITIAL_VISIBLE_COUNT = 6;
 
 /** Minimalist Hick's Law Categories experience: 1 3D Stage + 2-choice switch + clean 2-col grid. */
-export function CategoriesHub({ s }: { s: Summary }) {
+export function CategoriesHub({ s }: { s: ReturnType<typeof entryView> }) {
   const focused = useIsFocused();
   const reduced = useReducedMotion();
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
