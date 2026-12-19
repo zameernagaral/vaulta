@@ -87,26 +87,17 @@ beforeEach(() => {
   });
 });
 
-test('Minimalist Accounts screen spotlights the selected 3D account and reveals recent activity on tap', async () => {
+test('Minimalist Accounts screen opens per-account ledger on tap with account transactions', async () => {
   await renderRouter('app', { initialUrl: '/accounts' });
 
-  // Initially Cash (first account) is spotlighted
-  expect(await screen.findByText('Transfer from Cash')).toBeTruthy();
+  // No cluttered second spotlight block
+  expect(screen.queryByText('Transfer from Cash')).toBeNull();
 
-  // Tap Savings tile in the 2-column grid to spotlight it
-  await fireEvent.press(screen.getByLabelText('Select Savings, ₹10,000'));
-  expect(await screen.findByText('Transfer from Savings')).toBeTruthy();
-  expect(screen.getByLabelText('Log expense from Savings')).toBeTruthy();
-  expect(screen.getByLabelText('Edit Savings')).toBeTruthy();
-
-  // Activity is collapsed by default for minimalism; tapping reveals recent transactions
-  expect(screen.queryByText('Metro card recharge')).toBeNull();
-  await fireEvent.press(screen.getByLabelText('Toggle recent activity for Savings'));
-  expect(await screen.findByText('Metro card recharge')).toBeTruthy();
-
-  // Tapping again collapses activity
-  await fireEvent.press(screen.getByLabelText('Toggle recent activity for Savings'));
-  expect(screen.queryByText('Metro card recharge')).toBeNull();
+  // Tap Savings tile in the 2-column grid to open its dedicated transactions sheet
+  await fireEvent.press(await screen.findByLabelText('Select Savings, ₹10,000'));
+  expect(await screen.findByText(/Metro card recharge/)).toBeTruthy();
+  expect(screen.getByText('Edit account')).toBeTruthy();
+  expect(screen.getByText('+ Add entry')).toBeTruthy();
 });
 
 test('All 3D account models, EMV chip, and allocation ring render cleanly under reduced motion', async () => {
