@@ -1,7 +1,13 @@
 import { render } from '@testing-library/react-native';
 import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import * as Reanimated from 'react-native-reanimated';
-import { CashbackLinkEmblem3D } from '../src/components/CashbackVault3D';
+import {
+  CashbackBevelKeycap,
+  CashbackLinkEmblem3D,
+  CashbackMagneticBridge3D,
+  CashbackSnapCelebration3D,
+  CashbackVaultStage3D,
+} from '../src/components/CashbackVault3D';
 
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
@@ -313,4 +319,62 @@ test('CashbackLinkEmblem3D renders active and inactive 3D models cleanly with re
 
   const inactiveView = await render(<CashbackLinkEmblem3D size={36} active={false} animate />);
   await inactiveView.unmount();
+});
+
+test('Hub 1-tap Quick link snaps cashback to best-matching expense and supports 1-tap Undo', async () => {
+  seedTransactions();
+  await renderRouter('app', { initialUrl: '/cashback-link' });
+
+  expect(await screen.findByText(/Best match: Shopping \(Same wallet\)/)).toBeTruthy();
+  const quickLinkBtn = screen.getByLabelText('Quick link ₹200 cashback to Shopping');
+  await fireEvent.press(quickLinkBtn);
+
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  expect(mockSave).toHaveBeenCalledWith(
+    'transactions',
+    expect.objectContaining({ linkedExpenseId: 'exp_shop' }),
+    'cb_amazon',
+  );
+
+  const undoBtn = await screen.findByLabelText('Undo last cashback link');
+  await fireEvent.press(undoBtn);
+  expect(mockSave).toHaveBeenLastCalledWith(
+    'transactions',
+    expect.objectContaining({ linkedExpenseId: null }),
+    'cb_amazon',
+  );
+  expect(await screen.findByText('Link undone')).toBeTruthy();
+});
+
+test('3D Vault Stage, Magnetic Bridge, Snap Celebration, and Bevel Keycap render cleanly', async () => {
+  const stage = await render(<CashbackVaultStage3D size={92} active savedPct={15} />);
+  expect(stage.getByText('15%')).toBeTruthy();
+  await stage.unmount();
+
+  const bridge = await render(
+    <CashbackMagneticBridge3D
+      expenseLabel="Shopping"
+      expensePaise={100000}
+      cashbackLabel="Amazon Pay"
+      cashbackPaise={20000}
+      netPaise={80000}
+      isPreview
+    />,
+  );
+  expect(bridge.getByText('Projected net spend')).toBeTruthy();
+  expect(bridge.getByText('₹800')).toBeTruthy();
+  await bridge.unmount();
+
+  const celebration = await render(
+    <CashbackSnapCelebration3D amountPaise={5000} triggerKey={1} />,
+  );
+  await celebration.unmount();
+
+  const onPress = jest.fn();
+  const keycap = await render(
+    <CashbackBevelKeycap label="5%" tone="primary" active onPress={onPress} />,
+  );
+  await fireEvent.press(keycap.getByLabelText('5%'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+  await keycap.unmount();
 });

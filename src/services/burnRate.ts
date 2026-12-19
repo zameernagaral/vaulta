@@ -200,6 +200,77 @@ export function computePaceItem({
   };
 }
 
+export type PaceSimulation = {
+  targetDailyPaise: number;
+  projectedMonthEndPaise: number;
+  projectedDeltaPaise: number; // positive = under budget (saved), negative = over budget
+  projectedUsedPct: number;
+  status: PaceStatus;
+  onBudget: boolean;
+};
+
+/** Simulate month-end outcome if daily spend for remaining days changes by `dailyDeltaPaise`. */
+export function simulateDailyPace(
+  item: PaceItem,
+  clock: MonthClock,
+  dailyDeltaPaise: number,
+): PaceSimulation {
+  const baseDaily =
+    clock.kind === 'current'
+      ? item.dailyBurnPaise > 0
+        ? item.dailyBurnPaise
+        : item.idealDailyPaise
+      : item.idealDailyPaise;
+  const targetDailyPaise = Math.max(0, baseDaily + dailyDeltaPaise);
+
+  const projectedMonthEndPaise =
+    clock.kind === 'current'
+      ? item.spentPaise + targetDailyPaise * clock.daysRemaining
+      : clock.kind === 'future'
+        ? targetDailyPaise * clock.daysInMonth
+        : item.spentPaise;
+
+  const projectedDeltaPaise = item.limitPaise - projectedMonthEndPaise;
+  const projectedUsedPct = Math.round((projectedMonthEndPaise / Math.max(1, item.limitPaise)) * 100);
+  const onBudget = projectedMonthEndPaise <= item.limitPaise;
+
+  let status: PaceStatus;
+  if (projectedMonthEndPaise > item.limitPaise) {
+    status = projectedUsedPct >= 115 ? 'over' : 'critical';
+  } else if (projectedUsedPct >= 95) {
+    status = 'fast';
+  } else {
+    status = 'on-track';
+  }
+
+  return {
+    targetDailyPaise,
+    projectedMonthEndPaise,
+    projectedDeltaPaise,
+    projectedUsedPct,
+    status,
+    onBudget,
+  };
+}
+
+/** Human-friendly runway label for how long the remaining budget lasts. */
+export function formatRunwayLabel(item: PaceItem, clock: MonthClock): string {
+  if (clock.kind === 'past') {
+    return item.spentPaise <= item.limitPaise ? 'Finished on budget' : 'Finished over budget';
+  }
+  if (clock.kind === 'future') {
+    return `${clock.daysInMonth}d full runway`;
+  }
+  if (item.status === 'over' || item.spentPaise >= item.limitPaise) {
+    return 'Limit reached';
+  }
+  if (item.projectedDaysUntilEmpty === null || item.projectedDaysUntilEmpty >= clock.daysRemaining) {
+    return 'Lasts all month';
+  }
+  const d = item.projectedDaysUntilEmpty;
+  return d === 0 ? 'Runs out today' : d === 1 ? 'Runs out in 1 day' : `Runs out in ${d} days`;
+}
+
 /** Summarize monthly and per-category burn-rate pace ordered by urgency. */
 export function summarizeBurnRate(input: {
   period: string;

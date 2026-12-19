@@ -8,7 +8,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CashbackCardTransition, CashbackLinkEmblem3D } from '../src/components/CashbackVault3D';
+import {
+  CashbackCardTransition,
+  CashbackLinkEmblem3D,
+  CashbackSavingsMeter,
+} from '../src/components/CashbackVault3D';
 import { CoinLanding } from '../src/components/CoinLanding';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { ShortcutBadgeBanner } from '../src/components/AppShortcuts3D';
@@ -37,6 +41,7 @@ export default function QuickAdd() {
     snippet,
     source,
     type: typeParam,
+    category: categoryParam,
     upiType,
     upiAmount,
     upiNote,
@@ -49,6 +54,7 @@ export default function QuickAdd() {
     snippet?: string;
     source?: string;
     type?: string;
+    category?: string;
     upiType?: string;
     upiAmount?: string;
     upiNote?: string;
@@ -90,9 +96,11 @@ export default function QuickAdd() {
   const [category, setCategory] = useState(
     old?.categoryId
       ? s.resolve(old.categoryId)
-      : upiCategory
-        ? s.resolve(upiCategory)
-        : (initialUpi?.categoryId ?? ''),
+      : categoryParam
+        ? s.resolve(categoryParam)
+        : upiCategory
+          ? s.resolve(upiCategory)
+          : (initialUpi?.categoryId ?? ''),
   );
   const [note, setNote] = useState(old?.note ?? (upiNote || initialUpi?.note || ''));
   const [clipSuggestion, setClipSuggestion] = useState<UpiSuggestion | null>(null);
@@ -501,9 +509,21 @@ export default function QuickAdd() {
                           onChange={(v) => change(() => setLinkedExpenseId(v))}
                         />
                         {linkedExp && (
-                          <Label tone="champagne">
-                            {`Reduces ${s.category(linkedExp.data.categoryId)} net spend (${money(linkedExp.data.amountPaise)})`}
-                          </Label>
+                          <View style={{ gap: 6 }}>
+                            <CashbackSavingsMeter
+                              grossPaise={linkedExp.data.amountPaise}
+                              netPaise={Math.max(
+                                0,
+                                linkedExp.data.amountPaise -
+                                  (Number.isSafeInteger(paise(amount)) && paise(amount) > 0
+                                    ? paise(amount)
+                                    : 0),
+                              )}
+                            />
+                            <Label tone="champagne">
+                              {`Reduces ${s.category(linkedExp.data.categoryId)} net spend (${money(linkedExp.data.amountPaise)})`}
+                            </Label>
+                          </View>
                         )}
                       </View>
                     </CashbackCardTransition>

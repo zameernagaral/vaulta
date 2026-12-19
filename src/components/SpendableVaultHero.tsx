@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -14,7 +14,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { money } from '../services/summary';
-import { radius, space, useColors } from '../theme/tokens';
+import { radius, useColors } from '../theme/tokens';
+import { VaultAllocationRing3D } from './AccountModels3D';
 import { Amount, Label, Row } from './ui';
 
 type ShieldProps = {
@@ -157,7 +158,6 @@ export function VaultShield3D({ size = 48, active = true, animate = true }: Shie
         />
         {active ? (
           <>
-            {/* Embossed lock shackle + vault core */}
             <Path
               d="M33 38V33C33 29 36 26 40 26C44 26 47 29 47 33V38"
               fill="none"
@@ -199,21 +199,18 @@ type SpendableVaultHeroProps = {
   tiltY: SharedValue<number>;
 };
 
-/** 3D gyroscope-tilting Spendable Cash & Protected Vault metallic hero card. */
+/** Minimalist Spendable Cash & Protected Vault summary strip with 3D allocation ring. */
 export function SpendableVaultHero({
   spendableBalancePaise,
   protectedBalancePaise,
   netWorthPaise,
   spendableCount,
   protectedCount,
-  expense,
-  income,
   tiltX,
   tiltY,
 }: SpendableVaultHeroProps) {
   const c = useColors();
   const reduced = useReducedMotion();
-  const { width, fontScale } = useWindowDimensions();
 
   const ratio =
     netWorthPaise > 0 ? Math.max(0, Math.min(1, spendableBalancePaise / netWorthPaise)) : 1;
@@ -226,14 +223,10 @@ export function SpendableVaultHero({
 
   const frameStyle = useAnimatedStyle(() => ({
     transform: [
-      { perspective: 800 },
-      { rotateX: tiltX.value + 'deg' },
-      { rotateY: tiltY.value + 'deg' },
+      { perspective: 900 },
+      { rotateX: tiltX.value * 0.6 + 'deg' },
+      { rotateY: tiltY.value * 0.6 + 'deg' },
     ],
-  }));
-
-  const glintStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tiltY.value * 22 }],
   }));
 
   const spendableBarStyle = useAnimatedStyle(() => ({
@@ -241,137 +234,70 @@ export function SpendableVaultHero({
   }));
 
   return (
-    <View style={styles.cardWrap}>
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.metallicFrame,
-          {
-            backgroundColor: c.metal,
-            borderColor: protectedCount > 0 ? c.champagne : c.edge,
-          },
-          frameStyle,
-        ]}
-      >
-        <Animated.View style={[styles.topGlint, { backgroundColor: c.champagne }, glintStyle]} />
-        <View style={styles.grainWrap}>
-          {Array.from({ length: 14 }, (_, i) => (
-            <View key={i} style={[styles.grainLine, { backgroundColor: c.edge }]} />
-          ))}
-        </View>
-      </Animated.View>
-
+    <Animated.View
+      style={[
+        styles.strip,
+        {
+          backgroundColor: c.metal,
+          borderColor: c.edge,
+        },
+        frameStyle,
+      ]}
+    >
       <Row>
-        <View style={styles.headerLeft}>
+        <View style={styles.leftCol}>
           <Label small>Spendable cash</Label>
           <Amount hero align="left" value={spendableBalancePaise} />
         </View>
-        <VaultShield3D size={56} active={protectedCount > 0} animate={protectedCount > 0} />
+        <VaultAllocationRing3D spendableRatio={ratio} size={56} />
       </Row>
 
-      <View style={{ gap: 6 }}>
-        <View style={[styles.track, { backgroundColor: c.raised, borderColor: c.edge }]}>
-          <Animated.View
-            style={[
-              styles.spendableFill,
-              { backgroundColor: c.champagne, borderRightColor: c.canvas },
-              spendableBarStyle,
-            ]}
-          />
-        </View>
+      <View style={[styles.track, { backgroundColor: c.raised }]}>
+        <Animated.View
+          style={[
+            styles.fill,
+            { backgroundColor: c.champagne },
+            spendableBarStyle,
+          ]}
+        />
+      </View>
+
+      <View style={styles.footer}>
         <Row>
-          <Label>Protected vault</Label>
+          <Label small>Protected vault</Label>
           <Amount value={protectedBalancePaise} />
         </Row>
         <Row>
-          <Label small>Net worth {money(netWorthPaise)}</Label>
-          <Label small>
-            {protectedCount} protected · {spendableCount} spendable
-          </Label>
+          <Label small>{`Net worth ${money(netWorthPaise)}`}</Label>
+          <Label small>{`${protectedCount} protected · ${spendableCount} spendable`}</Label>
         </Row>
       </View>
-
-      <View
-        style={{
-          gap: 12,
-          paddingTop: 4,
-          borderTopWidth: 1,
-          borderTopColor: c.raised,
-          flexDirection: width / fontScale < 340 ? 'column' : 'row',
-        }}
-      >
-        {(
-          [
-            ['Expense', expense],
-            ['Income', income],
-          ] as const
-        ).map(([name, value]) => (
-          <View
-            key={name}
-            style={{ flexGrow: 1, flexBasis: width / fontScale < 340 ? 'auto' : 0, gap: 4 }}
-          >
-            <Label small>{name}</Label>
-            <Amount value={value} />
-          </View>
-        ))}
-      </View>
-
-      {protectedCount === 0 && (
-        <Label small>
-          Protect an account to hide it from spendable.
-        </Label>
-      )}
-      {spendableCount === 0 && protectedCount > 0 && (
-        <Label small tone="amber">
-          All active accounts are protected. Unshield an account to track spendable cash.
-        </Label>
-      )}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  cardWrap: {
-    padding: space.gutter,
+  strip: {
+    borderRadius: radius.card + 4,
+    borderWidth: 1,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     gap: 12,
   },
-  metallicFrame: {
-    position: 'absolute',
-    inset: 0,
-    overflow: 'hidden',
-    borderRadius: radius.card,
-    borderWidth: 1,
-  },
-  topGlint: {
-    height: 1.5,
-    width: '48%',
-    alignSelf: 'center',
-    opacity: 0.75,
-  },
-  grainWrap: {
-    position: 'absolute',
-    right: -24,
-    top: 0,
-    transform: [{ rotate: '-32deg' }],
-  },
-  grainLine: {
-    width: 190,
-    height: 1,
-    marginTop: 6,
-    opacity: 0.14,
-  },
-  headerLeft: {
+  leftCol: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   track: {
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1,
+    height: 4,
+    borderRadius: 2,
     overflow: 'hidden',
   },
-  spendableFill: {
+  fill: {
     height: '100%',
-    borderRightWidth: 2,
+    borderRadius: 2,
+  },
+  footer: {
+    gap: 4,
   },
 });

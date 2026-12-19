@@ -32,6 +32,8 @@ export type SuggestedExpense = {
   id: string;
   data: Entry;
   netPaise: number;
+  matchScore: number;
+  matchReason: string | null;
 };
 
 export function isCashbackAccount(name: string): boolean {
@@ -153,20 +155,63 @@ export function suggestExpensesForCashback(
   cashbackAmountPaise: number,
   records: { id: string; data: Entry }[],
   byExpense: Map<string, CashbackExpenseLink>,
+  cashback?: Pick<Entry, 'accountId' | 'occurredAt' | 'note'>,
 ): SuggestedExpense[] {
+  const cbTime = cashback?.occurredAt ? Date.parse(cashback.occurredAt) : NaN;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
   return records
     .filter((r) => !r.data.deletedAt && r.data.type === 'expense')
-    .map((r) => ({
-      id: r.id,
-      data: r.data,
-      netPaise: byExpense.get(r.id)?.netPaise ?? r.data.amountPaise,
-    }))
+    .map((r) => {
+      const netPaise = byExpense.get(r.id)?.netPaise ?? r.data.amountPaise;
+      const fits = netPaise >= cashbackAmountPaise;
+      const sameWallet = Boolean(cashback?.accountId && r.data.accountId === cashback.accountId);
+      const expTime = Date.parse(r.data.occurredAt);
+      const dayDiff =
+        Number.isFinite(cbTime) && Number.isFinite(expTime)
+          ? Math.abs(cbTime - expTime) / DAY_MS
+          : Infinity;
+      const isRecent = dayDiff <= 7;
+      const isBeforeOrSame = Number.isFinite(cbTime) && Number.isFinite(expTime) && expTime <= cbTime;
+
+      let matchScore = 0;
+      if (fits) matchScore += 100;
+      if (sameWallet) matchScore += 30;
+      if (isRecent) matchScore += 15;
+      if (isBeforeOrSame && dayDiff <= 14) matchScore += 10;
+
+      const matchReason =
+        fits && sameWallet
+          ? 'Same wallet'
+          : fits && isRecent
+            ? 'Recent match'
+            : fits
+              ? 'Fits amount'
+              : null;
+
+      return {
+        id: r.id,
+        data: r.data,
+        netPaise,
+        matchScore,
+        matchReason,
+      };
+    })
     .sort((a, b) => {
-      const aFits = a.netPaise >= cashbackAmountPaise ? 1 : 0;
-      const bFits = b.netPaise >= cashbackAmountPaise ? 1 : 0;
-      if (aFits !== bFits) return bFits - aFits;
+      if (a.matchScore !== b.matchScore) return b.matchScore - a.matchScore;
       return b.data.occurredAt.localeCompare(a.data.occurredAt) || b.id.localeCompare(a.id);
     });
+}
+
+export function bestExpenseMatchForCashback(
+  cashback: Entry,
+  records: { id: string; data: Entry }[],
+  byExpense: Map<string, CashbackExpenseLink>,
+): SuggestedExpense | null {
+  const ranked = suggestExpensesForCashback(cashback.amountPaise, records, byExpense, cashback);
+  const top = ranked[0];
+  if (!top || top.netPaise < cashback.amountPaise) return null;
+  return top;
 }
 
 export function linkCashbackToExpense(

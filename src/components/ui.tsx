@@ -37,7 +37,7 @@ export function Amount({
 }: {
   value: number;
   hero?: boolean;
-  align?: 'left' | 'right';
+  align?: 'left' | 'center' | 'right';
 }) {
   const formatted = money(value);
   return (

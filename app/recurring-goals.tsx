@@ -1,138 +1,324 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { BottomSheet } from '../src/components/BottomSheet';
-import { LiquidJarCapsule3D, useLiquidGyroTilt } from '../src/components/LiquidJars3D';
-import { AppCard, AppButton, EmptyState } from '../src/components/kit';
-import { Amount, Label, Problem, Row, editor } from '../src/components/ui';
-import { buildLiquidJarItem } from '../src/services/liquidJars';
+import {
+  ActionToastBanner,
+  BillsEmptyMinimal3D,
+  GoalsEmptyMinimal3D,
+  MinimalBillRow,
+  MinimalGoalRow,
+  MinimalHeroStage3D,
+  MinimalModeSwitcher,
+  StaggeredEntrance,
+  type BillsGoalsMode,
+} from '../src/components/BillsGoals3D';
+import { useLiquidGyroTilt } from '../src/components/LiquidJars3D';
+import { AppButton } from '../src/components/kit';
+import { Problem, editor } from '../src/components/ui';
+import {
+  createStarterBill,
+  summarizeBills,
+  type BillItem,
+  type StarterBillTemplate,
+} from '../src/services/billsGoals';
+import {
+  applyJarContribution,
+  createStarterGoal,
+  summarizeLiquidJars,
+  type LiquidJarItem,
+} from '../src/services/liquidJars';
 import { useLedger } from '../src/services/navigation';
-import { view } from '../src/services/summary';
-import { reminders, reminderHelp, reminderKey, setReminder } from '../src/services/reminders';
+import { reminders, reminderHelp, setReminder } from '../src/services/reminders';
+import { money, view } from '../src/services/summary';
+import { type, useColors } from '../src/theme/tokens';
 
 export default function RecurringGoals() {
-  const ledger = useLedger(),
-    cache = ledger.cache,
-    s = view(cache);
-  const { liquidTiltDeg, capsuleX, capsuleY } = useLiquidGyroTilt(true);
-  const bills = cache.list('recurring'),
-    goals = cache.list('goals');
-  const [updating, setUpdating] = useState(false);
-  const [error, setError] = useState(''),
-    [scheduled, setScheduled] = useState<string[]>([]);
+  const ledger = useLedger();
+  const cache = ledger.cache;
+  const s = view(cache);
+  const c = useColors();
+
+  const recurringRows = cache.list('recurring');
+  const goalRows = cache.list('goals');
+
+  const [mode, setMode] = useState<BillsGoalsMode>(() =>
+    recurringRows.some((r) => r.data.isActive) ? 'bills' : 'goals',
+  );
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const [scheduled, setScheduled] = useState<string[]>([]);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const billsSummary = useMemo(
+    () =>
+      summarizeBills({
+        recurring: recurringRows,
+        records: s.records,
+        period: s.period,
+        uid: cache.uid,
+        scheduledKeys: scheduled,
+        accountName: s.account,
+      }),
+    [recurringRows, s.records, s.period, cache.uid, scheduled, s.account],
+  );
+
+  const jarsSummary = useMemo(() => summarizeLiquidJars(goalRows), [goalRows]);
+
+  const hasBills = billsSummary.items.length > 0;
+  const hasGoals = jarsSummary.jars.length > 0;
+  const hasActiveItems = mode === 'bills' ? hasBills : hasGoals;
+
+  // Only run gyroscope listener when 3D liquid jars are actively visible
+  const { liquidTiltDeg, capsuleX, capsuleY } = useLiquidGyroTilt(mode === 'goals' && hasGoals);
+
   useEffect(() => {
     reminders(cache.uid)
       .then(setScheduled)
       .catch(() => setError('Reminders unavailable on this device.'));
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
   }, [cache.uid]);
-  return (
-    <BottomSheet title="Bills and goals" expanded>
-      <Problem text={error} />
-      <Row>
-        <Label heading>Monthly bills</Label>
-        <AppButton label="Add bill" onPress={() => editor('recurring')} />
-      </Row>
-      {!bills.length && (
-        <EmptyState title="No recurring bills yet" message="Add rent, recharge or subscriptions." />
-      )}
-      {bills.map(({ id, data: b }) => {
-        const paid =
-          b.lastPaidMonth === s.period || s.records.some((r) => r.data.recurringId === id);
-        const reminder = scheduled.includes(reminderKey(cache.uid, id));
-        return (
-          <AppCard key={id}>
-            <Row>
-              <Label heading>{b.title}</Label>
-              <Amount value={b.amountPaise} />
-            </Row>
-            <Label small>
-              Due on day {b.dayOfMonth} · {s.account(b.accountId)}
-            </Label>
-            <Row>
-              <AppButton label="Edit" onPress={() => editor('recurring', id)} />
-              <AppButton
-                disabled={updating}
-                label={reminder ? 'Stop reminder' : 'Remind me'}
-                onPress={async () => {
-                  try {
-                    setUpdating(true);
-                    await setReminder(cache.uid, id, b.dayOfMonth, !reminder, true);
-                    setScheduled(await reminders(cache.uid));
-                    setError('');
-                  } catch (error) {
-                    reminderHelp(error);
-                  } finally {
-                    setUpdating(false);
-                  }
-                }}
-              />
-              <AppButton
-                label={paid ? 'Paid' : 'Mark paid'}
-                disabled={!s.current || paid}
-                onPress={() => {
-                  try {
-                    const key = 'bill_' + id + '_' + s.period;
-                    if (cache.list('transactions').some((r) => r.id === key)) return;
-                    ledger.save(
-                      'transactions',
-                      {
-                        accountId: b.accountId,
-                        toAccountId: null,
-                        categoryId: s.resolve(b.categoryId),
-                        amountPaise: b.amountPaise,
-                        type: b.type,
-                        monthKey: s.period,
-                        note: b.title,
-                        occurredAt: new Date().toISOString(),
-                        recurringId: id,
-                        deletedAt: null,
-                      },
-                      key,
-                    );
-                    setError('');
-                  } catch {
-                    setError('Check the bill account and category.');
-                  }
-                }}
-              />
-            </Row>
-          </AppCard>
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(''), 2400);
+  }, []);
+
+  const handleMarkPaid = useCallback(
+    (item: BillItem) => {
+      try {
+        const key = 'bill_' + item.id + '_' + s.period;
+        if (cache.list('transactions').some((r) => r.id === key)) return;
+        ledger.save(
+          'transactions',
+          {
+            accountId: item.accountId,
+            toAccountId: null,
+            categoryId: s.resolve(item.categoryId),
+            amountPaise: item.amountPaise,
+            type: item.type,
+            monthKey: s.period,
+            note: item.title,
+            occurredAt: new Date().toISOString(),
+            recurringId: item.id,
+            deletedAt: null,
+          },
+          key,
         );
-      })}
-      <Row>
-        <Label heading>Savings jars</Label>
-        <Row>
-          <AppButton label="Open 3D jars" onPress={() => router.push('/liquid-jars')} />
-          <AppButton label="Create goal" onPress={() => editor('goals')} />
-        </Row>
-      </Row>
-      {!goals.length && (
-        <EmptyState
-          title="No savings jars yet"
-          message="Create a target for your emergency fund."
-        />
-      )}
-      {goals.map(({ id, data: g }) => {
-        const jar = buildLiquidJarItem(id, g);
-        return (
-          <AppCard key={id}>
-            <Label heading>{g.title}</Label>
-            <Row>
-              <LiquidJarCapsule3D
-                size="compact"
-                item={jar}
-                liquidTiltDeg={liquidTiltDeg}
+        setError('');
+        showToast(`Paid ${item.title}`);
+      } catch {
+        setError('Check the bill account and category.');
+      }
+    },
+    [cache, ledger, s, showToast],
+  );
+
+  const handleToggleReminder = useCallback(
+    (item: BillItem) => {
+      void (async () => {
+        try {
+          setUpdatingId(item.id);
+          const next = !item.hasReminder;
+          await setReminder(cache.uid, item.id, item.dayOfMonth, next, true);
+          setScheduled(await reminders(cache.uid));
+          setError('');
+          showToast(next ? `Reminder set for ${item.ordinalDay}` : 'Reminder turned off');
+        } catch (err) {
+          reminderHelp(err);
+        } finally {
+          setUpdatingId(null);
+        }
+      })();
+    },
+    [cache.uid, showToast],
+  );
+
+  const handleQuickPour = useCallback(
+    (jar: LiquidJarItem, deltaPaise: number) => {
+      setError('');
+      try {
+        const row = cache.list('goals').find((g) => g.id === jar.id);
+        if (!row) {
+          setError('Savings jar not found.');
+          return;
+        }
+        const wasFunded = row.data.savedPaise >= row.data.targetPaise;
+        const updated = applyJarContribution(row.data, deltaPaise);
+        ledger.save('goals', updated, jar.id);
+        const isNowFunded = updated.savedPaise >= updated.targetPaise;
+        if (!wasFunded && isNowFunded) {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          showToast(`${jar.title} · Goal met`);
+        } else {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          showToast(`Added ${money(deltaPaise)} to ${jar.title}`);
+        }
+      } catch {
+        setError('Could not update savings jar.');
+      }
+    },
+    [cache, ledger, showToast],
+  );
+
+  const handleCreateStarterBill = useCallback(
+    (template: StarterBillTemplate) => {
+      setError('');
+      const activeAccount = cache.list('accounts').find((a) => !a.data.isArchived);
+      const expenseCategory = cache
+        .list('categories')
+        .find((cat) => cat.data.kind === 'expense' && !cat.data.redirect);
+      if (!activeAccount || !expenseCategory) {
+        editor('recurring');
+        return;
+      }
+      try {
+        const starter = createStarterBill(template, activeAccount.id, expenseCategory.id);
+        ledger.save('recurring', starter);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        showToast(`Added ${starter.title}`);
+      } catch {
+        setError('Could not create bill.');
+      }
+    },
+    [cache, ledger, showToast],
+  );
+
+  const handleCreateStarterGoal = useCallback(
+    (template: 'emergency' | 'gadget') => {
+      setError('');
+      try {
+        const starter = createStarterGoal(template);
+        ledger.save('goals', starter);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        showToast(`Started ${starter.title}`);
+      } catch {
+        setError('Could not create savings jar.');
+      }
+    },
+    [ledger, showToast],
+  );
+
+  const handleEditBill = useCallback((id: string) => editor('recurring', id), []);
+  const handleEditGoal = useCallback((id: string) => editor('goals', id), []);
+  const handleCustomBill = useCallback(() => editor('recurring'), []);
+  const handleCustomGoal = useCallback(() => editor('goals'), []);
+  const handleOpenJars = useCallback(() => router.push('/liquid-jars'), []);
+
+  return (
+    <BottomSheet
+      title="Bills and goals"
+      expanded
+      footer={
+        <View style={{ gap: 8, paddingTop: 8 }}>
+          <Problem text={error} />
+          <ActionToastBanner message={toast} />
+          {hasActiveItems && (
+            <AppButton
+              label={mode === 'bills' ? '+ New bill' : '+ New jar'}
+              onPress={mode === 'bills' ? handleCustomBill : handleCustomGoal}
+            />
+          )}
+          {mode === 'goals' && hasGoals && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open 3D jars"
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => {});
+                handleOpenJars();
+              }}
+              style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text style={[type.hint, { color: c.champagne, fontWeight: '600' }]}>
+                Open 3D jars →
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      }
+    >
+      {/* Clean 2-Way Switcher with UI-thread sliding indicator */}
+      <MinimalModeSwitcher
+        mode={mode}
+        billCount={billsSummary.items.length}
+        goalCount={jarsSummary.totalCount}
+        onChange={setMode}
+      />
+
+      {/* Active Mode Content */}
+      {mode === 'bills' ? (
+        !hasBills ? (
+          <StaggeredEntrance index={0}>
+            <BillsEmptyMinimal3D
+              onStarter={handleCreateStarterBill}
+              onCustom={handleCustomBill}
+            />
+          </StaggeredEntrance>
+        ) : (
+          <View style={{ gap: 10 }}>
+            <StaggeredEntrance index={0}>
+              <MinimalHeroStage3D
+                mode="bills"
+                bills={billsSummary}
+                jars={jarsSummary}
                 capsuleX={capsuleX}
                 capsuleY={capsuleY}
               />
-              <Amount value={g.savedPaise} />
-              <Label small>of</Label>
-              <Amount value={g.targetPaise} />
-            </Row>
-            <Label small>{`${jar.percent}% · ${jar.statusLabel}`}</Label>
-            <AppButton label="Edit or contribute" onPress={() => editor('goals', id)} />
-          </AppCard>
-        );
-      })}
+            </StaggeredEntrance>
+
+            {billsSummary.items.map((item, idx) => (
+              <StaggeredEntrance key={item.id} index={1 + idx}>
+                <MinimalBillRow
+                  item={item}
+                  canPay={s.current}
+                  updatingReminder={updatingId === item.id}
+                  onMarkPaid={handleMarkPaid}
+                  onToggleReminder={handleToggleReminder}
+                  onEdit={handleEditBill}
+                />
+              </StaggeredEntrance>
+            ))}
+          </View>
+        )
+      ) : !hasGoals ? (
+        <StaggeredEntrance index={0}>
+          <GoalsEmptyMinimal3D
+            onStarter={handleCreateStarterGoal}
+            onCustom={handleCustomGoal}
+          />
+        </StaggeredEntrance>
+      ) : (
+        <View style={{ gap: 10 }}>
+          <StaggeredEntrance index={0}>
+            <MinimalHeroStage3D
+              mode="goals"
+              bills={billsSummary}
+              jars={jarsSummary}
+              capsuleX={capsuleX}
+              capsuleY={capsuleY}
+            />
+          </StaggeredEntrance>
+
+          {jarsSummary.jars.map((jar, idx) => (
+            <StaggeredEntrance key={jar.id} index={1 + idx}>
+              <MinimalGoalRow
+                jar={jar}
+                liquidTiltDeg={liquidTiltDeg}
+                capsuleX={capsuleX}
+                capsuleY={capsuleY}
+                onQuickPour={handleQuickPour}
+                onEdit={handleEditGoal}
+                onOpenStage={handleOpenJars}
+              />
+            </StaggeredEntrance>
+          ))}
+        </View>
+      )}
     </BottomSheet>
   );
 }

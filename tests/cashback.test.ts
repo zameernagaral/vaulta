@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Firestore } from 'firebase/firestore';
 import { Cache } from '../src/services/cache';
 import {
+  bestExpenseMatchForCashback,
   createLinkedCashback,
   isCashbackAccount,
   isCashbackCandidate,
@@ -414,4 +415,45 @@ test('suggestExpensesForCashback prioritizes expenses covering the cashback and 
   ]);
   expect(csv.split('\r\n')[0]).toContain('linkedExpenseId');
   expect(csv).toContain('exp_big');
+});
+
+test('bestExpenseMatchForCashback ranks same-wallet recent expenses first and returns matchReason', () => {
+  const walletExpense: Entry = {
+    type: 'expense',
+    amountPaise: 100000,
+    accountId: 'account_3',
+    toAccountId: null,
+    categoryId: 'category_5',
+    note: 'Amazon order',
+    occurredAt: '2026-12-10T10:00:00.000Z',
+    monthKey: period,
+    recurringId: null,
+    deletedAt: null,
+  };
+  const otherExpense: Entry = {
+    ...walletExpense,
+    accountId: 'account_4',
+    note: 'Dinner',
+    occurredAt: '2026-12-11T10:00:00.000Z',
+  };
+  const cb: Entry = {
+    type: 'income',
+    amountPaise: 20000,
+    accountId: 'account_3',
+    toAccountId: null,
+    categoryId: 'category_14',
+    note: 'Amazon Pay cashback',
+    occurredAt: '2026-12-12T10:00:00.000Z',
+    monthKey: period,
+    recurringId: null,
+    deletedAt: null,
+  };
+  const records = [
+    { id: 'exp_other', data: otherExpense },
+    { id: 'exp_wallet', data: walletExpense },
+  ];
+  const summary = summarizeCashback(records, () => 'Amazon Pay', (id) => id, () => 'Shopping');
+  const best = bestExpenseMatchForCashback(cb, records, summary.byExpense);
+  expect(best?.id).toBe('exp_wallet');
+  expect(best?.matchReason).toBe('Same wallet');
 });

@@ -119,48 +119,67 @@ test('Burn-rate sheet shows 3D empty state when no budgets exist', async () => {
   expect(screen.getByText('Set budgets')).toBeTruthy();
 });
 
-test('Populated /burn-rate shows visual legend, coach tip, expandable Details/Hide forecast, filters, and Adjust limit', async () => {
+test('Minimalist /burn-rate single stage switches Monthly/Category, opens Adjust limit, and returns to Monthly', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-12-18T12:00:00.000Z'));
   seedPaceData();
 
   await renderRouter('app', { initialUrl: '/burn-rate' });
 
-  expect(
-    await screen.findByText('Day 18 of 31 (58%), 74% of Food budget used'),
-  ).toBeTruthy();
-  expect(screen.getAllByText('Burning fast').length).toBeGreaterThanOrEqual(1);
-  expect(screen.getByText('Spent so far')).toBeTruthy();
-  expect(screen.getByText('Today · Day 18')).toBeTruthy();
-  expect(screen.getByText(/0\.98× pace/)).toBeTruthy();
-  expect(screen.getAllByText(/You're under pace/).length).toBeGreaterThanOrEqual(1);
-  expect(
-    screen.getByText('Day 18 of 31 (58%), 40% of Groceries budget used'),
-  ).toBeTruthy();
+  expect(await screen.findByText('MONTHLY · DAY 18 OF 31')).toBeTruthy();
+  expect(screen.getByText('Safe to spend / day')).toBeTruthy();
+  expect(screen.getByText('On pace · Runs out in 13 days')).toBeTruthy();
+  expect(screen.getByText('Inspect Food')).toBeTruthy();
 
-  // Food starts expanded (critical), Groceries starts collapsed
-  expect(screen.getByLabelText('Hide pace details for Food')).toBeTruthy();
-  const grocToggle = screen.getByLabelText('Show pace details for Groceries');
-  await fireEvent.press(grocToggle);
+  // Switch to Groceries via horizontal target switcher
+  await fireEvent.press(screen.getByLabelText('Inspect Groceries pace'));
   expect(mockSelection).toHaveBeenCalled();
-  expect(screen.getByLabelText('Hide pace details for Groceries')).toBeTruthy();
+  expect(screen.getByText('GROCERIES · DAY 18 OF 31')).toBeTruthy();
+  expect(screen.getByText('On pace · Lasts all month')).toBeTruthy();
 
-  await fireEvent.press(screen.getByText('Fast (1)'));
-  expect(mockSelection).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText('Groceries')).toBeNull();
-  expect(screen.getByText('Food')).toBeTruthy();
+  // Return to Monthly via quiet footer link
+  await fireEvent.press(screen.getByLabelText('Back to Monthly pace'));
+  expect(screen.getByText('MONTHLY · DAY 18 OF 31')).toBeTruthy();
 
-  await fireEvent.press(screen.getByText('On pace (1)'));
-  expect(screen.getByText('Groceries')).toBeTruthy();
-  expect(screen.queryByText('Food')).toBeNull();
+  // Jump straight to worst category via primary CTA
+  await fireEvent.press(screen.getByText('Inspect Food'));
+  expect(screen.getByText('FOOD · DAY 18 OF 31')).toBeTruthy();
+  expect(screen.getByText('Burning fast · Runs out in 6 days')).toBeTruthy();
 
-  await fireEvent.press(screen.getByText('All (2)'));
+  // Open budget editor for Food
   await fireEvent.press(screen.getByLabelText('Adjust budget limit for Food'));
   expect(await screen.findByText('Monthly limit (₹)')).toBeTruthy();
   expect(screen.getByDisplayValue('10000')).toBeTruthy();
 });
 
-test('Burn-rate sheet renders celebratory all-on-pace state when Fast filter is empty', async () => {
+test('Minimalist /burn-rate flips 3D Gauge/Hourglass and runs 3-keycap What-If pace simulator', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-18T12:00:00.000Z'));
+  seedPaceData();
+
+  await renderRouter('app', { initialUrl: '/burn-rate' });
+
+  expect(await screen.findByText('Tap model · Hourglass')).toBeTruthy();
+
+  // Flip 3D model from Gauge to Hourglass
+  await fireEvent.press(screen.getByLabelText('Flip to 3D runway hourglass'));
+  expect(screen.getByText('Tap model · Gauge')).toBeTruthy();
+
+  // Flip back to Gauge
+  await fireEvent.press(screen.getByLabelText('Flip to 3D pace speedometer'));
+  expect(screen.getByText('Tap model · Hourglass')).toBeTruthy();
+
+  // Test 3-keycap What-If simulator
+  await fireEvent.press(screen.getByLabelText('Simulate spending 100 rupees less per day'));
+  expect(screen.getByText('Simulated daily spend')).toBeTruthy();
+  expect(screen.getByText(/under budget\./)).toBeTruthy();
+
+  // Reset returns to current pace
+  await fireEvent.press(screen.getByLabelText('Reset pace simulation'));
+  expect(screen.getByText('Safe to spend / day')).toBeTruthy();
+});
+
+test('Burn-rate sheet shows Adjust budgets CTA when all categories are on pace', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-12-18T12:00:00.000Z'));
 
@@ -192,8 +211,8 @@ test('Burn-rate sheet renders celebratory all-on-pace state when Fast filter is 
   );
 
   await renderRouter('app', { initialUrl: '/burn-rate' });
-  await fireEvent.press(await screen.findByText('Fast (0)'));
-  expect(await screen.findByText('All categories on pace')).toBeTruthy();
+  expect(await screen.findByText('Adjust budgets')).toBeTruthy();
+  expect(screen.getByText('On pace · Lasts all month')).toBeTruthy();
 });
 
 test('Burn-rate sheet renders cleanly with reduced motion enabled', async () => {
@@ -203,9 +222,7 @@ test('Burn-rate sheet renders cleanly with reduced motion enabled', async () => 
   seedPaceData();
 
   await renderRouter('app', { initialUrl: '/burn-rate' });
-  expect(
-    await screen.findByText('Day 18 of 31 (58%), 74% of Food budget used'),
-  ).toBeTruthy();
+  expect(await screen.findByText('MONTHLY · DAY 18 OF 31')).toBeTruthy();
 });
 
 test('Records and Budgets tabs render upgraded pace cards and open /burn-rate', async () => {

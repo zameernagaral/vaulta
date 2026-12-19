@@ -109,7 +109,7 @@ test('No-spend heatmap sheet shows 3D hero, friendly labels, day stepper, Today 
   await renderRouter('app', { initialUrl: '/no-spend-heatmap' });
 
   expect(await screen.findByText('No-spend heatmap')).toBeTruthy();
-  expect(screen.getAllByText('December 2026').length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByText('December 2026')).toBeTruthy();
   expect(screen.getByText('16 / 18 days')).toBeTruthy();
   expect(screen.getByText('89%')).toBeTruthy();
   expect(screen.getByText('₹1,000/day')).toBeTruthy();
@@ -159,7 +159,7 @@ test('No-spend heatmap shows Set budgets prompt and celebratory zero over-limit 
   await renderRouter('app', { initialUrl: '/no-spend-heatmap' });
 
   expect(await screen.findByText('Set a monthly budget')).toBeTruthy();
-  expect(screen.getByText('Set budgets')).toBeTruthy();
+  expect(screen.getByText('Set budgets →')).toBeTruthy();
   expect(screen.getByText('No daily limit')).toBeTruthy();
   expect(screen.getByLabelText(/2026-12-01, No spend/)).toBeTruthy();
 
@@ -195,4 +195,26 @@ test('Records and Analysis tabs render compact 3D heatmap card and navigate to /
 
   await fireEvent.press(screen.getByLabelText('Open monthly no-spend day heatmap'));
   expect(await screen.findByText('16 / 18 days')).toBeTruthy();
+});
+
+test('Interactive 3D models spin/bounce and under-limit guidance shows cleanly', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date(2026, 11, 18, 12, 0, 0));
+  seedHeatmapData();
+
+  await renderRouter('app', { initialUrl: '/no-spend-heatmap' });
+
+  // Tap 3D hero stage model to spin
+  await fireEvent.press(await screen.findByLabelText('Spin 3D heatmap model'));
+  expect(mockSelection).toHaveBeenCalledTimes(1);
+
+  // Tap 3D day badge to bounce
+  await fireEvent.press(screen.getByLabelText('3D no-spend emblem'));
+  expect(mockSelection).toHaveBeenCalledTimes(2);
+
+  // Tap within-limit day (Dec 10, ₹450 of ₹1,000 limit) and check friendly remaining budget guidance
+  await fireEvent.press(screen.getByLabelText(/2026-12-10, Within limit/));
+  expect(screen.getByText('₹550 left under daily limit')).toBeTruthy();
+  expect(screen.getByLabelText('3D within-limit emblem')).toBeTruthy();
+  expect(mockSelection).toHaveBeenCalledTimes(3);
 });

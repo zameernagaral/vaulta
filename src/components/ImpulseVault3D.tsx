@@ -1,4 +1,4 @@
-import { memo, type PropsWithChildren, useEffect, useId, useRef } from 'react';
+import { memo, type PropsWithChildren, useEffect, useId, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
@@ -16,13 +16,25 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { cooldownProgress } from '../services/impulses';
 import type { Impulse } from '../services/model';
 import { money } from '../services/summary';
 import { radius, space, type, useColors } from '../theme/tokens';
 import { AppButton } from './kit';
-import { Amount, Choices, Label, Row } from './ui';
+import { Amount, Choices, Label } from './ui';
+
+const SNAPPY_SPRING = { damping: 22, stiffness: 360, mass: 0.75 } as const;
+const CARD_SPRING = { damping: 20, stiffness: 340, mass: 0.8 } as const;
 
 type EmblemProps = {
   size?: number;
@@ -30,8 +42,12 @@ type EmblemProps = {
   animate?: boolean;
 };
 
-/** 3D extruded Brushed Gold / Obsidian vault hourglass medallion with specular glint and sway. */
-export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true }: EmblemProps) {
+/** 3D extruded Brushed Gold / Obsidian vault hourglass medallion with GPU-cached sway. */
+export const ImpulseVaultEmblem3D = memo(function ImpulseVaultEmblem3D({
+  size = 48,
+  active = true,
+  animate = true,
+}: EmblemProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const reduced = useReducedMotion();
   const sway = useSharedValue(0);
@@ -43,30 +59,32 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
     if (prevActive.current !== active) {
       prevActive.current = active;
       if (!reduced) {
-        pop.value = 0.86;
-        pop.value = withSpring(1, { damping: 12, stiffness: 260 });
+        pop.value = 0.88;
+        pop.value = withSpring(1, SNAPPY_SPRING);
       }
     }
   }, [active, pop, reduced]);
 
   useEffect(() => {
     if (reduced || !animate) {
+      cancelAnimation(sway);
+      cancelAnimation(float);
       sway.value = 0;
       float.value = 0;
       return;
     }
     sway.value = withRepeat(
       withSequence(
-        withTiming(12, { duration: 1900, easing: Easing.inOut(Easing.quad) }),
-        withTiming(-12, { duration: 1900, easing: Easing.inOut(Easing.quad) }),
+        withTiming(12, { duration: 2000, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-12, { duration: 2000, easing: Easing.inOut(Easing.quad) }),
       ),
       -1,
       true,
     );
     float.value = withRepeat(
       withSequence(
-        withTiming(-3, { duration: 1600, easing: Easing.inOut(Easing.quad) }),
-        withTiming(2, { duration: 1600, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-3, { duration: 1700, easing: Easing.inOut(Easing.quad) }),
+        withTiming(2, { duration: 1700, easing: Easing.inOut(Easing.quad) }),
       ),
       -1,
       true,
@@ -82,8 +100,8 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
     transform: [
       { perspective: 540 },
       { translateY: float.value },
-      { rotateY: sway.value + 'deg' },
-      { rotateX: '8deg' },
+      { rotateY: `${sway.value}deg` },
+      { rotateX: '10deg' },
       { scale: pop.value },
     ],
   }));
@@ -92,9 +110,15 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
   const rimId = `impRim_${uid}`;
   const faceId = `impFace_${uid}`;
   const sandId = `impSand_${uid}`;
+  const glassId = `impGlass_${uid}`;
 
   return (
-    <Animated.View style={[{ width: size, height }, emblemStyle]} accessible={false}>
+    <Animated.View
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={[{ width: size, height }, emblemStyle]}
+      accessible={false}
+    >
       <Svg width={size} height={height} viewBox="0 0 80 84">
         <Defs>
           <LinearGradient id={rimId} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -104,7 +128,7 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
             <Stop offset="100%" stopColor={active ? '#EAC46E' : '#7A8597'} />
           </LinearGradient>
           <LinearGradient id={faceId} x1="10%" y1="0%" x2="90%" y2="100%">
-            <Stop offset="0%" stopColor="#232A35" />
+            <Stop offset="0%" stopColor="#28303E" />
             <Stop offset="55%" stopColor="#171C25" />
             <Stop offset="100%" stopColor="#0B0E14" />
           </LinearGradient>
@@ -113,15 +137,20 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
             <Stop offset="50%" stopColor="#E8C574" />
             <Stop offset="100%" stopColor="#BF882E" />
           </LinearGradient>
+          <LinearGradient id={glassId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.32" />
+            <Stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.04" />
+            <Stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+          </LinearGradient>
         </Defs>
-        <Circle cx={40} cy={44} r={36} fill={`url(#${rimId})`} />
+        <Circle cx={40} cy={45} r={36} fill={`url(#${rimId})`} />
         <Circle
           cx={40}
           cy={40}
           r={36}
           fill={`url(#${faceId})`}
           stroke={active ? '#E8C574' : '#8491A2'}
-          strokeWidth={1.6}
+          strokeWidth={1.8}
         />
         <Circle
           cx={40}
@@ -129,7 +158,7 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
           r={30}
           fill="none"
           stroke={active ? '#FFF1BB' : '#BBC3CF'}
-          strokeOpacity={active ? 0.42 : 0.25}
+          strokeOpacity={active ? 0.45 : 0.25}
           strokeDasharray="3 4"
           strokeWidth={1.4}
         />
@@ -144,16 +173,407 @@ export function ImpulseVaultEmblem3D({ size = 48, active = true, animate = true 
         <Rect x={24} y={56} width={32} height={4} rx={2} fill={`url(#${sandId})`} />
         <Path
           d="M28 24 L52 24 L42 40 L52 56 L28 56 L38 40 Z"
-          fill="none"
+          fill={`url(#${glassId})`}
           stroke={`url(#${sandId})`}
-          strokeWidth={2.5}
+          strokeWidth={2.4}
           strokeLinejoin="round"
         />
-        <Path d="M32 54 L48 54 L42 44 L38 44 Z" fill={`url(#${sandId})`} />
+        <Path d="M34 28 L46 28 L41 37 L39 37 Z" fill={`url(#${sandId})`} fillOpacity={0.75} />
+        <Path d="M40 38 L40 48" stroke="#FFF2BE" strokeWidth={1.4} strokeDasharray="2 2" />
+        <Path d="M31 54 L49 54 L42 44 L38 44 Z" fill={`url(#${sandId})`} />
       </Svg>
     </Animated.View>
   );
-}
+});
+
+type VaultDoorState = 'idle' | 'cooling' | 'ready' | 'locked';
+
+/** Interactive 3D Brushed-Gold & Obsidian Bank Vault Door with GPU-cached transforms. */
+export const VaultSafeDoor3D = memo(function VaultSafeDoor3D({
+  size = 84,
+  state = 'idle',
+  interactive = false,
+  animate = true,
+}: {
+  size?: number;
+  state?: VaultDoorState;
+  interactive?: boolean;
+  animate?: boolean;
+}) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const reduced = useReducedMotion();
+  const wheelSpin = useSharedValue(0);
+  const ambient = useSharedValue(0);
+  const pressScale = useSharedValue(1);
+  const halo = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduced || !animate) {
+      cancelAnimation(ambient);
+      cancelAnimation(halo);
+      ambient.value = 0;
+      halo.value = state === 'ready' ? 0.55 : 0;
+      return;
+    }
+
+    // Single shared ambient driver powers both subtle float & 3D sway on UI thread
+    ambient.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 2200, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-1, { duration: 2200, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1,
+      true,
+    );
+
+    if (state === 'ready') {
+      halo.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 1400, easing: Easing.inOut(Easing.quad) }),
+          withTiming(0.25, { duration: 1400, easing: Easing.inOut(Easing.quad) }),
+        ),
+        -1,
+        true,
+      );
+    } else if (state === 'locked') {
+      wheelSpin.value = withSpring(wheelSpin.value + 180, { damping: 16, stiffness: 260, mass: 0.8 });
+      halo.value = withTiming(0.7, { duration: 200 });
+    } else {
+      halo.value = withTiming(state === 'cooling' ? 0.22 : 0, { duration: 240 });
+    }
+
+    return () => {
+      cancelAnimation(ambient);
+      cancelAnimation(halo);
+    };
+  }, [ambient, animate, halo, reduced, state, wheelSpin]);
+
+  function handleTap() {
+    void Haptics.selectionAsync().catch(() => {});
+    if (!reduced) {
+      pressScale.value = withSequence(
+        withTiming(0.93, { duration: 75 }),
+        withSpring(1, SNAPPY_SPRING),
+      );
+      wheelSpin.value = withSpring(wheelSpin.value + 180, { damping: 16, stiffness: 260, mass: 0.8 });
+    }
+  }
+
+  const doorStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 640 },
+      { translateY: ambient.value * -2.5 },
+      { rotateY: `${ambient.value * 8}deg` },
+      { rotateX: '10deg' },
+      { scale: pressScale.value },
+    ],
+  }));
+
+  const wheelStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${wheelSpin.value}deg` }],
+  }));
+
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: halo.value * 0.4,
+    transform: [{ scale: 0.94 + halo.value * 0.14 }],
+  }));
+
+  const isGold = state === 'ready' || state === 'locked' || state === 'cooling';
+  const rimId = `vdRim_${uid}`;
+  const bodyId = `vdBody_${uid}`;
+  const goldId = `vdGold_${uid}`;
+  const glowId = `vdGlow_${uid}`;
+
+  const content = (
+    <Animated.View
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={[
+        { width: size, height: size + 4, alignItems: 'center', justifyContent: 'center' },
+        doorStyle,
+      ]}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.vaultHalo,
+          {
+            width: size + 10,
+            height: size + 10,
+            borderRadius: (size + 10) / 2,
+            borderColor: '#E8C574',
+            backgroundColor: '#E8C574',
+          },
+          haloStyle,
+        ]}
+      />
+
+      <Svg width={size} height={size + 4} viewBox="0 0 96 100">
+        <Defs>
+          <LinearGradient id={rimId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <Stop offset="0%" stopColor={isGold ? '#7C5114' : '#2C3441'} />
+            <Stop offset="32%" stopColor={isGold ? '#FFF2BE' : '#96A2B5'} />
+            <Stop offset="68%" stopColor={isGold ? '#9A691E' : '#454F60'} />
+            <Stop offset="100%" stopColor={isGold ? '#E8C574' : '#7C8799'} />
+          </LinearGradient>
+          <LinearGradient id={bodyId} x1="12%" y1="4%" x2="88%" y2="96%">
+            <Stop offset="0%" stopColor="#2A3342" />
+            <Stop offset="48%" stopColor="#161B24" />
+            <Stop offset="100%" stopColor="#090C11" />
+          </LinearGradient>
+          <LinearGradient id={goldId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#FFF4C8" />
+            <Stop offset="50%" stopColor="#E8C574" />
+            <Stop offset="100%" stopColor="#A67420" />
+          </LinearGradient>
+          <RadialGradient id={glowId} cx="35%" cy="28%" r="65%">
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+            <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+
+        <Circle cx={48} cy={54} r={42} fill={`url(#${rimId})`} />
+        <Circle
+          cx={48}
+          cy={48}
+          r={42}
+          fill={`url(#${bodyId})`}
+          stroke={`url(#${rimId})`}
+          strokeWidth={3.2}
+        />
+        <Circle
+          cx={48}
+          cy={48}
+          r={33}
+          fill="none"
+          stroke={isGold ? '#E8C574' : '#8491A2'}
+          strokeOpacity={0.35}
+          strokeWidth={1.6}
+          strokeDasharray="4 4"
+        />
+        <Rect x={44} y={8} width={8} height={10} rx={2.5} fill={`url(#${goldId})`} />
+        <Rect x={44} y={78} width={8} height={10} rx={2.5} fill={`url(#${goldId})`} />
+        <Rect x={8} y={44} width={10} height={8} rx={2.5} fill={`url(#${goldId})`} />
+        <Rect x={78} y={44} width={10} height={8} rx={2.5} fill={`url(#${goldId})`} />
+        <Circle cx={25} cy={25} r={2.2} fill="#E8C574" fillOpacity={0.7} />
+        <Circle cx={71} cy={25} r={2.2} fill="#E8C574" fillOpacity={0.7} />
+        <Circle cx={25} cy={71} r={2.2} fill="#E8C574" fillOpacity={0.7} />
+        <Circle cx={71} cy={71} r={2.2} fill="#E8C574" fillOpacity={0.7} />
+        <Circle cx={48} cy={48} r={40} fill={`url(#${glowId})`} />
+      </Svg>
+
+      <Animated.View
+        pointerEvents="none"
+        renderToHardwareTextureAndroid
+        shouldRasterizeIOS
+        style={[
+          StyleSheet.absoluteFill,
+          { alignItems: 'center', justifyContent: 'center', paddingBottom: 4 },
+          wheelStyle,
+        ]}
+      >
+        <Svg width={size * 0.64} height={size * 0.64} viewBox="0 0 64 64">
+          <Defs>
+            <LinearGradient id={`${goldId}_w`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor="#FFF4C8" />
+              <Stop offset="50%" stopColor="#E8C574" />
+              <Stop offset="100%" stopColor="#9A691E" />
+            </LinearGradient>
+          </Defs>
+          <Circle cx={32} cy={32} r={22} fill="none" stroke={`url(#${goldId}_w)`} strokeWidth={4.5} />
+          <Path
+            d="M32 10 V54 M10 32 H54"
+            stroke={`url(#${goldId}_w)`}
+            strokeWidth={4.2}
+            strokeLinecap="round"
+          />
+          <Circle cx={32} cy={10} r={3.5} fill="#FFF2BE" />
+          <Circle cx={32} cy={54} r={3.5} fill="#FFF2BE" />
+          <Circle cx={10} cy={32} r={3.5} fill="#FFF2BE" />
+          <Circle cx={54} cy={32} r={3.5} fill="#FFF2BE" />
+          <Circle cx={32} cy={32} r={9} fill="#171C25" stroke={`url(#${goldId}_w)`} strokeWidth={3} />
+          <Circle cx={32} cy={32} r={3.2} fill="#FFF2BE" />
+        </Svg>
+      </Animated.View>
+    </Animated.View>
+  );
+
+  if (!interactive) {
+    return <View accessible={false}>{content}</View>;
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Spin 3D vault wheel"
+      onPress={handleTap}
+      hitSlop={8}
+      style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+    >
+      {content}
+    </Pressable>
+  );
+});
+
+/** 3D Isometric Stacked Gold Coins model with single-driver GPU-cached hover. */
+export const FloatingCoinStack3D = memo(function FloatingCoinStack3D({
+  count = 3,
+  size = 52,
+  animate = true,
+}: {
+  count?: number;
+  size?: number;
+  animate?: boolean;
+}) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const reduced = useReducedMotion();
+  const phase = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduced || !animate) {
+      cancelAnimation(phase);
+      phase.value = 0;
+      return;
+    }
+    phase.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+        withTiming(-1, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1,
+      true,
+    );
+    return () => cancelAnimation(phase);
+  }, [animate, phase, reduced]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 520 },
+      { translateY: phase.value * -3 },
+      { rotateY: `${phase.value * 7}deg` },
+    ],
+  }));
+
+  const stackCount = Math.max(1, Math.min(5, count));
+  const edgeId = `coinEdge_${uid}`;
+  const topId = `coinTop_${uid}`;
+  const height = Math.round(size * 0.96);
+
+  return (
+    <Animated.View
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={[{ width: size, height }, animStyle]}
+      accessible={false}
+    >
+      <Svg width={size} height={height} viewBox="0 0 68 64">
+        <Defs>
+          <LinearGradient id={edgeId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <Stop offset="0%" stopColor="#7C5114" />
+            <Stop offset="30%" stopColor="#F9DF96" />
+            <Stop offset="65%" stopColor="#A57322" />
+            <Stop offset="100%" stopColor="#E8C574" />
+          </LinearGradient>
+          <LinearGradient id={topId} x1="15%" y1="0%" x2="85%" y2="100%">
+            <Stop offset="0%" stopColor="#FFF5CC" />
+            <Stop offset="55%" stopColor="#E8C574" />
+            <Stop offset="100%" stopColor="#B88227" />
+          </LinearGradient>
+        </Defs>
+        <Ellipse cx={34} cy={58} rx={22} ry={4.5} fill="#000000" fillOpacity={0.35} />
+        {Array.from({ length: stackCount }, (_, idx) => {
+          const y = 48 - idx * 7.5;
+          const cx = 34 + (idx % 2 === 0 ? -1 : 1.5);
+          return (
+            <Path
+              key={`coin_${idx}`}
+              d={`M${cx - 21} ${y} v5 a21 7.5 0 0 0 42 0 v-5 z`}
+              fill={`url(#${edgeId})`}
+            />
+          );
+        })}
+        {Array.from({ length: stackCount }, (_, idx) => {
+          const y = 48 - idx * 7.5;
+          const cx = 34 + (idx % 2 === 0 ? -1 : 1.5);
+          return (
+            <Ellipse
+              key={`top_${idx}`}
+              cx={cx}
+              cy={y}
+              rx={21}
+              ry={7.5}
+              fill={`url(#${topId})`}
+              stroke="#FFF2BE"
+              strokeWidth={0.9}
+            />
+          );
+        })}
+        <Ellipse
+          cx={34 + ((stackCount - 1) % 2 === 0 ? -1 : 1.5)}
+          cy={48 - (stackCount - 1) * 7.5}
+          rx={14}
+          ry={4.6}
+          fill="none"
+          stroke="#9A691E"
+          strokeOpacity={0.65}
+          strokeWidth={1}
+        />
+      </Svg>
+    </Animated.View>
+  );
+});
+
+/** 3D Sculpted Gold & Obsidian Trophy Shield for skipped wins. */
+export const VaultTrophy3D = memo(function VaultTrophy3D({
+  size = 40,
+}: {
+  size?: number;
+}) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const rimId = `trRim_${uid}`;
+  const faceId = `trFace_${uid}`;
+  const starId = `trStar_${uid}`;
+
+  return (
+    <View style={{ width: size, height: size }} accessible={false}>
+      <Svg width={size} height={size} viewBox="0 0 64 64">
+        <Defs>
+          <LinearGradient id={rimId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#FFF2BE" />
+            <Stop offset="50%" stopColor="#E8C574" />
+            <Stop offset="100%" stopColor="#8E5F1A" />
+          </LinearGradient>
+          <LinearGradient id={faceId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#283140" />
+            <Stop offset="100%" stopColor="#0E121A" />
+          </LinearGradient>
+          <LinearGradient id={starId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#FFF7D6" />
+            <Stop offset="100%" stopColor="#D9A84A" />
+          </LinearGradient>
+        </Defs>
+        <Path
+          d="M32 8 L54 16 V34 C54 47 44 55 32 60 C20 55 10 47 10 34 V16 Z"
+          fill="#7C5114"
+        />
+        <Path
+          d="M32 5 L53 13 V31 C53 44 43 52 32 57 C21 52 11 44 11 31 V13 Z"
+          fill={`url(#${faceId})`}
+          stroke={`url(#${rimId})`}
+          strokeWidth={2.4}
+        />
+        <Path
+          d="M23 31 L29.5 37.5 L42 23"
+          fill="none"
+          stroke={`url(#${starId})`}
+          strokeWidth={3.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  );
+});
 
 type SavingsJarProps = {
   size?: number;
@@ -162,8 +582,8 @@ type SavingsJarProps = {
   animate?: boolean;
 };
 
-/** 3D sculpted glass & brushed-gold Savings Goal jar with animated champagne liquid fill. */
-export function SavingsJar3D({
+/** 3D sculpted glass & brushed-gold Savings Goal jar with animated champagne liquid. */
+export const SavingsJar3D = memo(function SavingsJar3D({
   size = 54,
   fillRatio,
   targetRatio,
@@ -175,35 +595,38 @@ export function SavingsJar3D({
   const clampedStart = Math.max(0, Math.min(1, fillRatio));
   const clampedEnd = Math.max(0, Math.min(1, targetRatio ?? fillRatio));
   const level = useSharedValue(reduced || !animate ? clampedEnd : clampedStart);
-  const shimmer = useSharedValue(0);
+  const bubble = useSharedValue(0);
 
   useEffect(() => {
     if (reduced || !animate) {
       level.value = clampedEnd;
-      shimmer.value = 0;
+      bubble.value = 0;
       return;
     }
-    level.value = withTiming(clampedEnd, { duration: 540, easing: Easing.out(Easing.cubic) });
-    shimmer.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
-        withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
-      ),
+    level.value = withTiming(clampedEnd, { duration: 460, easing: Easing.out(Easing.cubic) });
+    bubble.value = withRepeat(
+      withTiming(1, { duration: 1500, easing: Easing.out(Easing.quad) }),
       -1,
-      true,
+      false,
     );
     return () => {
       cancelAnimation(level);
-      cancelAnimation(shimmer);
+      cancelAnimation(bubble);
     };
-  }, [animate, clampedEnd, level, reduced, shimmer]);
+  }, [animate, bubble, clampedEnd, level, reduced]);
 
   const liquidStyle = useAnimatedStyle(() => ({
     height: `${Math.round(level.value * 100)}%`,
   }));
 
-  const meniscusStyle = useAnimatedStyle(() => ({
-    opacity: 0.65 + shimmer.value * 0.35,
+  const bubble1Style = useAnimatedStyle(() => ({
+    opacity: bubble.value < 0.85 ? 0.75 * (1 - bubble.value) : 0,
+    transform: [{ translateY: -bubble.value * 18 }],
+  }));
+
+  const bubble2Style = useAnimatedStyle(() => ({
+    opacity: bubble.value > 0.15 && bubble.value < 0.95 ? 0.6 * (1 - bubble.value) : 0,
+    transform: [{ translateY: -Math.max(0, bubble.value - 0.15) * 16 }],
   }));
 
   const height = Math.round(size * 1.18);
@@ -213,8 +636,7 @@ export function SavingsJar3D({
 
   return (
     <View style={{ width: size, height, alignItems: 'center', justifyContent: 'flex-end' }}>
-      {/* Extruded brushed-gold jar lid */}
-      <View style={{ width: Math.round(size * 0.72), height: Math.round(height * 0.17), zIndex: 2 }}>
+      <View style={{ width: Math.round(size * 0.74), height: Math.round(height * 0.18), zIndex: 2 }}>
         <Svg width="100%" height="100%" viewBox="0 0 44 12">
           <Defs>
             <LinearGradient id={lidId} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -225,38 +647,52 @@ export function SavingsJar3D({
             </LinearGradient>
           </Defs>
           <Rect x={2} y={1} width={40} height={10} rx={3} fill={`url(#${lidId})`} />
-          <Path d="M8 3V9 M14 3V9 M20 3V9 M26 3V9 M32 3V9 M36 3V9" stroke="#7C5114" strokeWidth={1.1} />
+          <Path
+            d="M8 3V9 M14 3V9 M20 3V9 M26 3V9 M32 3V9 M36 3V9"
+            stroke="#7C5114"
+            strokeWidth={1.1}
+          />
         </Svg>
       </View>
 
-      {/* Glass jar body */}
       <View
         style={[
           styles.jar3dBody,
           {
             width: size,
-            height: Math.round(height * 0.83),
+            height: Math.round(height * 0.82),
             borderColor: c.champagne,
             backgroundColor: c.canvas,
           },
         ]}
       >
         <Animated.View style={[styles.jar3dLiquid, { backgroundColor: c.champagne }, liquidStyle]}>
-          <Animated.View style={[styles.jar3dMeniscus, meniscusStyle]} />
+          <View style={styles.jar3dMeniscus} />
+          {!reduced && animate && (
+            <>
+              <Animated.View style={[styles.jarBubble, { left: '26%', bottom: 4 }, bubble1Style]} />
+              <Animated.View style={[styles.jarBubble, { left: '66%', bottom: 2 }, bubble2Style]} />
+            </>
+          )}
         </Animated.View>
 
-        {/* Glass specular highlight overlay */}
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Svg width="100%" height="100%" viewBox="0 0 56 54">
             <Defs>
               <LinearGradient id={glassId} x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.26" />
                 <Stop offset="45%" stopColor="#FFFFFF" stopOpacity="0.04" />
-                <Stop offset="100%" stopColor="#0B0E14" stopOpacity="0.2" />
+                <Stop offset="100%" stopColor="#0B0E14" stopOpacity="0.24" />
               </LinearGradient>
             </Defs>
             <Rect x={0} y={0} width={56} height={54} rx={12} fill={`url(#${glassId})`} />
-            <Path d="M9 8V44" stroke="#FFF2BE" strokeOpacity={0.35} strokeWidth={2.2} strokeLinecap="round" />
+            <Path
+              d="M9 8V44"
+              stroke="#FFF2BE"
+              strokeOpacity={0.38}
+              strokeWidth={2.2}
+              strokeLinecap="round"
+            />
           </Svg>
         </View>
 
@@ -277,13 +713,13 @@ export function SavingsJar3D({
       </View>
     </View>
   );
-}
+});
 
 /** 3D beveled circular cool-down progress dial showing 48h timer or ready check. */
-export function CooldownRing3D({
+export const CooldownRing3D = memo(function CooldownRing3D({
   progress,
   isReady,
-  size = 52,
+  size = 48,
 }: {
   progress: number;
   isReady: boolean;
@@ -296,13 +732,14 @@ export function CooldownRing3D({
 
   useEffect(() => {
     if (!isReady || reduced) {
+      cancelAnimation(pulse);
       pulse.value = 1;
       return;
     }
     pulse.value = withRepeat(
       withSequence(
-        withTiming(1.06, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
-        withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1.06, { duration: 1200, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.quad) }),
       ),
       -1,
       true,
@@ -322,10 +759,12 @@ export function CooldownRing3D({
 
   return (
     <Animated.View
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
       style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, wrapStyle]}
       accessible={false}
     >
-      <Svg width={size} height={size} viewBox="0 0 52 52">
+      <Svg width={size} height={size} viewBox="0 0 54 54">
         <Defs>
           <LinearGradient id={ringId} x1="0%" y1="0%" x2="100%" y2="100%">
             <Stop offset="0%" stopColor="#FFF2BE" />
@@ -333,19 +772,27 @@ export function CooldownRing3D({
             <Stop offset="100%" stopColor="#BF882E" />
           </LinearGradient>
         </Defs>
-        <Circle cx={26} cy={26} r={24} fill={c.raised} stroke={isReady ? c.champagne : c.edge} strokeWidth={1} />
-        <Circle cx={26} cy={26} r={r} fill="none" stroke={c.canvas} strokeWidth={4.5} />
+        <Circle cx={27} cy={29} r={24} fill="#000000" fillOpacity={0.25} />
         <Circle
-          cx={26}
-          cy={26}
+          cx={27}
+          cy={27}
+          r={24}
+          fill={c.raised}
+          stroke={isReady ? c.champagne : c.edge}
+          strokeWidth={1}
+        />
+        <Circle cx={27} cy={27} r={r} fill="none" stroke={c.canvas} strokeWidth={4} />
+        <Circle
+          cx={27}
+          cy={27}
           r={r}
           fill="none"
           stroke={`url(#${ringId})`}
-          strokeWidth={4.5}
+          strokeWidth={4}
           strokeLinecap="round"
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={dashOffset}
-          transform="rotate(-90 26 26)"
+          transform="rotate(-90 27 27)"
         />
       </Svg>
       <Text
@@ -364,55 +811,150 @@ export function CooldownRing3D({
       </Text>
     </Animated.View>
   );
+});
+
+/** Snappy 2-option sliding segmented control (Hick's Law). */
+export function VaultSegmentedTabs<T extends string>({
+  items,
+  value,
+  onChange,
+}: {
+  items: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  const c = useColors();
+  const reduced = useReducedMotion();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const activeIdx = Math.max(
+    0,
+    items.findIndex(([id]) => id === value),
+  );
+  const segWidth = trackWidth > 0 ? (trackWidth - 8) / Math.max(1, items.length) : 0;
+  const pillX = useSharedValue(0);
+
+  useEffect(() => {
+    const target = activeIdx * segWidth;
+    if (reduced || segWidth === 0) {
+      pillX.value = target;
+      return;
+    }
+    pillX.value = withSpring(target, SNAPPY_SPRING);
+    return () => cancelAnimation(pillX);
+  }, [activeIdx, pillX, reduced, segWidth]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pillX.value }],
+  }));
+
+  return (
+    <View
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+      style={[styles.segTrack, { backgroundColor: c.canvas, borderColor: c.edge }]}
+    >
+      {segWidth > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.segIndicator,
+            {
+              width: segWidth,
+              backgroundColor: c.metal,
+              borderColor: c.champagne,
+            },
+            indicatorStyle,
+          ]}
+        />
+      )}
+      {items.map(([id, label]) => {
+        const selected = id === value;
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            onPress={() => {
+              if (!selected) {
+                void Haptics.selectionAsync().catch(() => {});
+                onChange(id);
+              }
+            }}
+            style={styles.segButton}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                type.hint,
+                {
+                  color: selected ? c.champagne : c.secondary,
+                  fontWeight: selected ? '700' : '500',
+                },
+              ]}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }
 
-/** Smooth spring-fade entrance wrapper for composer and tab transitions. */
-export function ImpulseSectionTransition({ children }: PropsWithChildren) {
+/** Snappy 3D perspective spring-fade entrance wrapper for views and composer. */
+export function ImpulseSectionTransition({
+  children,
+  direction = 'up',
+}: PropsWithChildren<{ direction?: 'up' | 'left' | 'right' }>) {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(reduced ? 1 : 0);
-  const translateY = useSharedValue(reduced ? 0 : 10);
+  const offset = useSharedValue(
+    reduced ? 0 : direction === 'left' ? -12 : direction === 'right' ? 12 : 8,
+  );
+  const tilt = useSharedValue(reduced ? 0 : 3);
 
   useEffect(() => {
     if (reduced) {
       opacity.value = 1;
-      translateY.value = 0;
+      offset.value = 0;
+      tilt.value = 0;
       return;
     }
-    opacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-    translateY.value = withSpring(0, { damping: 18, stiffness: 240 });
+    opacity.value = withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) });
+    offset.value = withSpring(0, SNAPPY_SPRING);
+    tilt.value = withSpring(0, SNAPPY_SPRING);
     return () => {
       cancelAnimation(opacity);
-      cancelAnimation(translateY);
+      cancelAnimation(offset);
+      cancelAnimation(tilt);
     };
-  }, [opacity, reduced, translateY]);
+  }, [offset, opacity, reduced, tilt]);
 
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
+    transform:
+      direction === 'up'
+        ? [{ perspective: 800 }, { translateY: offset.value }, { rotateX: `${tilt.value}deg` }]
+        : [{ perspective: 800 }, { translateX: offset.value }, { rotateY: `${tilt.value}deg` }],
   }));
 
-  return <Animated.View style={[{ gap: 16 }, style]}>{children}</Animated.View>;
+  return <Animated.View style={[{ gap: 14 }, style]}>{children}</Animated.View>;
 }
 
 type HeroProps = {
   totalSavedPaise: number;
+  coolingTotalPaise?: number;
   readyCount: number;
   coolingCount: number;
   skippedCount: number;
-  boughtCount?: number;
-  composerOpen: boolean;
-  onToggleComposer: () => void;
 };
 
-/** 3D gyroscope-tilting Brushed Gold hero card; tilts frame & glint while keeping ₹ steady. */
-export function ImpulseVaultHero({
+/** Minimalist 3D gyroscope-tilting vault centerpiece (memoized & 20Hz interpolated). */
+export const ImpulseVaultHero = memo(function ImpulseVaultHero({
   totalSavedPaise,
+  coolingTotalPaise = 0,
   readyCount,
   coolingCount,
   skippedCount,
-  boughtCount = 0,
-  composerOpen,
-  onToggleComposer,
 }: HeroProps) {
   const c = useColors();
   const focused = useIsFocused();
@@ -420,17 +962,10 @@ export function ImpulseVaultHero({
   const tiltX = useSharedValue(0);
   const tiltY = useSharedValue(0);
 
-  const resolvedTotal = skippedCount + boughtCount;
-  const winRatio = resolvedTotal > 0 ? skippedCount / resolvedTotal : 0;
-  const barProgress = useSharedValue(reduced ? winRatio : 0);
-
-  useEffect(() => {
-    barProgress.value = reduced ? winRatio : withTiming(winRatio, { duration: 420 });
-    return () => cancelAnimation(barProgress);
-  }, [barProgress, reduced, winRatio]);
-
   useEffect(() => {
     if (!focused || reduced) {
+      cancelAnimation(tiltX);
+      cancelAnimation(tiltY);
       tiltX.value = 0;
       tiltY.value = 0;
       return;
@@ -453,12 +988,11 @@ export function ImpulseVaultHero({
         ) {
           return;
         }
-        Gyroscope.setUpdateInterval(32);
-        const clampTilt = (v: number) =>
-          withSpring(Math.min(4, Math.max(-4, v * 5)), { overshootClamping: true });
+        Gyroscope.setUpdateInterval(50);
+        const timingCfg = { duration: 120, easing: Easing.out(Easing.quad) };
         sub = Gyroscope.addListener((event) => {
-          tiltX.value = clampTilt(event.x);
-          tiltY.value = clampTilt(event.y);
+          tiltX.value = withTiming(Math.min(4.5, Math.max(-4.5, event.x * 5.5)), timingCfg);
+          tiltY.value = withTiming(Math.min(4.5, Math.max(-4.5, event.y * 5.5)), timingCfg);
         });
       } catch {
         stop();
@@ -485,19 +1019,21 @@ export function ImpulseVaultHero({
   }));
 
   const glintStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tiltY.value * 20 }],
+    transform: [{ translateX: tiltY.value * 24 }],
   }));
 
-  const winFillStyle = useAnimatedStyle(() => ({
-    width: `${Math.round(barProgress.value * 100)}%`,
-  }));
+  const doorState: VaultDoorState =
+    readyCount > 0 ? 'ready' : coolingCount > 0 ? 'cooling' : 'idle';
 
-  const isEmpty =
-    totalSavedPaise === 0 && readyCount === 0 && coolingCount === 0 && boughtCount === 0;
+  const statusParts: string[] = [];
+  if (readyCount > 0) statusParts.push(`${readyCount} ready`);
+  if (coolingCount > 0) statusParts.push(`${coolingCount} cooling`);
+  if (coolingTotalPaise > 0) statusParts.push(`${money(coolingTotalPaise)} locked`);
+  const quietStatus =
+    statusParts.length > 0 ? statusParts.join(' · ') : 'Lock 48h · Cool down · Skip to jar';
 
   return (
     <View style={styles.heroWrap}>
-      {/* Tilting 3D metallic frame; foreground ₹ amount stays still */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -510,83 +1046,28 @@ export function ImpulseVaultHero({
         ]}
       >
         <Animated.View style={[styles.glint, { backgroundColor: c.champagne }, glintStyle]} />
-        <View style={styles.grainWrap}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <View key={i} style={[styles.grainLine, { backgroundColor: c.edge }]} />
-          ))}
-        </View>
       </Animated.View>
 
-      <Row>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-          <ImpulseVaultEmblem3D size={54} active={readyCount > 0 || totalSavedPaise > 0} animate />
-          <View style={{ gap: 2, flex: 1 }}>
-            <Label small>Saved by waiting</Label>
-            <Amount hero value={totalSavedPaise} />
+      <View style={styles.heroCenter}>
+        <VaultSafeDoor3D size={84} state={doorState} interactive animate={focused} />
+        <View style={styles.heroTextCenter}>
+          <Label small>Saved by waiting</Label>
+          <Amount hero align="center" value={totalSavedPaise} />
+          <Label small tone={readyCount > 0 ? 'champagne' : undefined}>
+            {quietStatus}
+          </Label>
+        </View>
+        {skippedCount > 0 && (
+          <View style={styles.heroCoinCorner} pointerEvents="none">
+            <FloatingCoinStack3D count={skippedCount} size={42} animate={focused} />
           </View>
-        </View>
-      </Row>
-
-      <View style={styles.pillRow}>
-        <View
-          style={[
-            styles.statPill,
-            {
-              backgroundColor: c.raised,
-              borderColor: readyCount > 0 ? c.champagne : c.edge,
-            },
-          ]}
-        >
-          <Text style={[type.tab, { color: readyCount > 0 ? c.champagne : c.secondary }]}>
-            Ready
-          </Text>
-          <Text style={[type.body, type.numeric, { color: c.ink, fontWeight: '700' }]}>
-            {readyCount}
-          </Text>
-        </View>
-        <View style={[styles.statPill, { backgroundColor: c.raised, borderColor: c.edge }]}>
-          <Text style={[type.tab, { color: c.secondary }]}>Cooling</Text>
-          <Text style={[type.body, type.numeric, { color: c.ink, fontWeight: '700' }]}>
-            {coolingCount}
-          </Text>
-        </View>
-        <View style={[styles.statPill, { backgroundColor: c.raised, borderColor: c.edge }]}>
-          <Text style={[type.tab, { color: c.secondary }]}>Wins</Text>
-          <Text style={[type.body, type.numeric, { color: c.ink, fontWeight: '700' }]}>
-            {skippedCount}
-          </Text>
-        </View>
+        )}
       </View>
-
-      {isEmpty ? (
-        <View style={[styles.flowStrip, { backgroundColor: c.raised, borderColor: c.edge }]}>
-          <Label small>1. Lock 48h → 2. Cool down → 3. Skip to jar</Label>
-        </View>
-      ) : resolvedTotal > 0 ? (
-        <View style={{ gap: 4 }}>
-          <Row>
-            <Label small>Restraint win rate</Label>
-            <Label small tone="champagne">
-              {Math.round(winRatio * 100)}% ({skippedCount}/{resolvedTotal})
-            </Label>
-          </Row>
-          <View style={[styles.track, { backgroundColor: c.canvas, borderColor: c.edge }]}>
-            <Animated.View
-              style={[styles.trackFill, { backgroundColor: c.champagne }, winFillStyle]}
-            />
-          </View>
-        </View>
-      ) : null}
-
-      <AppButton
-        label={composerOpen ? 'Hide form' : 'Add temptation'}
-        onPress={onToggleComposer}
-      />
     </View>
   );
-}
+});
 
-const SPARKS = 8;
+const SPARKS = 10;
 
 function JarSpark({
   index,
@@ -600,7 +1081,7 @@ function JarSpark({
   const angle = (index / SPARKS) * Math.PI * 2 + 0.2;
   const style = useAnimatedStyle(() => {
     const b = burst.value;
-    const reach = 34 + (index % 2) * 12;
+    const reach = 34 + (index % 3) * 10;
     return {
       opacity: b > 0 && b < 1 ? 1 - b : 0,
       transform: [
@@ -631,10 +1112,11 @@ export function ImpulseLockAnimation({
   const ring = useSharedValue(reduced ? 1 : 0);
   const seal = useSharedValue(reduced ? 1 : 0.72);
   const slide = useSharedValue(reduced ? 1 : 0);
+  const burst = useSharedValue(reduced ? 1 : 0);
 
   const ringStyle = useAnimatedStyle(() => ({
     opacity: ring.value > 0 && ring.value < 1 ? 0.85 * (1 - ring.value) : 0,
-    transform: [{ scale: 0.75 + ring.value * 0.9 }],
+    transform: [{ scale: 0.75 + ring.value * 0.95 }],
   }));
 
   const sealStyle = useAnimatedStyle(() => ({
@@ -649,18 +1131,20 @@ export function ImpulseLockAnimation({
   useEffect(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     if (!reduced) {
-      ring.value = withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) });
-      seal.value = withSpring(1, { damping: 12, stiffness: 260 });
-      slide.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+      ring.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
+      burst.value = withTiming(1, { duration: 460, easing: Easing.out(Easing.cubic) });
+      seal.value = withSpring(1, SNAPPY_SPRING);
+      slide.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
     }
     const timer = setTimeout(() => onCompleteRef.current(), reduced ? 250 : 750);
     return () => {
       clearTimeout(timer);
       cancelAnimation(ring);
+      cancelAnimation(burst);
       cancelAnimation(seal);
       cancelAnimation(slide);
     };
-  }, [reduced, ring, seal, slide]);
+  }, [burst, reduced, ring, seal, slide]);
 
   return (
     <View
@@ -673,8 +1157,12 @@ export function ImpulseLockAnimation({
     >
       <View style={styles.lockStage}>
         <Animated.View style={[styles.ring, { borderColor: c.champagne }, ringStyle]} />
+        {!reduced &&
+          Array.from({ length: SPARKS }, (_, idx) => (
+            <JarSpark key={idx} index={idx} burst={burst} color={c.champagne} />
+          ))}
         <Animated.View style={sealStyle}>
-          <ImpulseVaultEmblem3D size={46} active animate={false} />
+          <VaultSafeDoor3D size={52} state="locked" animate={!reduced} />
         </Animated.View>
       </View>
       <Animated.View style={[{ flex: 1, gap: 2 }, textStyle]}>
@@ -726,15 +1214,15 @@ export function ImpulseSkipAnimation({
     opacity: coinDrop.value < 0.95 ? 1 : 0,
     transform: [
       { perspective: 480 },
-      { translateY: -22 + coinDrop.value * 36 },
-      { scale: 1 - coinDrop.value * 0.28 },
+      { translateY: -24 + coinDrop.value * 38 },
+      { scale: 1 - coinDrop.value * 0.25 },
       { rotateY: `${coinDrop.value * 540}deg` },
     ],
   }));
 
   const ringStyle = useAnimatedStyle(() => ({
     opacity: ring.value > 0 && ring.value < 1 ? 0.85 * (1 - ring.value) : 0,
-    transform: [{ scale: 0.7 + ring.value * 1.1 }],
+    transform: [{ scale: 0.7 + ring.value * 1.15 }],
   }));
 
   const textStyle = useAnimatedStyle(() => ({
@@ -745,10 +1233,10 @@ export function ImpulseSkipAnimation({
   useEffect(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     if (!reduced) {
-      coinDrop.value = withTiming(1, { duration: 380, easing: Easing.in(Easing.quad) });
-      ring.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) });
-      burst.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
-      slide.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) });
+      coinDrop.value = withTiming(1, { duration: 340, easing: Easing.in(Easing.quad) });
+      ring.value = withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) });
+      burst.value = withTiming(1, { duration: 500, easing: Easing.out(Easing.cubic) });
+      slide.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
     }
     const timer = setTimeout(() => onCompleteRef.current(), reduced ? 250 : 900);
     return () => {
@@ -794,6 +1282,66 @@ export function ImpulseSkipAnimation({
   );
 }
 
+/** One-shot smooth progress hairline (zero idle GPU loops on list rows). */
+const AnimatedCooldownBar = memo(function AnimatedCooldownBar({ progress }: { progress: number }) {
+  const c = useColors();
+  const reduced = useReducedMotion();
+  const clamped = Math.max(0.04, Math.min(1, progress));
+  const fill = useSharedValue(reduced ? clamped : 0.04);
+
+  useEffect(() => {
+    if (reduced) {
+      fill.value = clamped;
+      return;
+    }
+    fill.value = withTiming(clamped, { duration: 320, easing: Easing.out(Easing.cubic) });
+    return () => cancelAnimation(fill);
+  }, [clamped, fill, reduced]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${Math.round(fill.value * 100)}%`,
+  }));
+
+  return (
+    <View style={[styles.track, { backgroundColor: c.canvas }]}>
+      <Animated.View style={[styles.trackFill, { backgroundColor: c.champagne }, fillStyle]} />
+    </View>
+  );
+});
+
+function QuietAction({
+  label,
+  onPress,
+  disabled,
+  tone = 'secondary',
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone?: 'secondary' | 'champagne' | 'coral';
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={() => {
+        void Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      style={({ pressed }) => ({
+        minHeight: 48,
+        paddingHorizontal: 10,
+        justifyContent: 'center',
+        opacity: disabled ? 0.45 : pressed ? 0.65 : 1,
+      })}
+    >
+      <Text style={[type.hint, { color: c[tone], fontWeight: '600' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 type GoalPreview = {
   id: string;
   title: string;
@@ -802,6 +1350,7 @@ type GoalPreview = {
 };
 
 type CardProps = {
+  id: string;
   index?: number;
   item: Impulse;
   nowMs: number;
@@ -811,16 +1360,17 @@ type CardProps = {
   selectedGoal?: GoalPreview;
   goalTitle?: string;
   disabled?: boolean;
-  onSelectGoal: (goalId: string) => void;
-  onSkip: () => void;
-  onBought: () => void;
-  onDelete: () => void;
+  onSelectGoal: (id: string, goalId: string) => void;
+  onSkip: (id: string) => void;
+  onBought: (id: string) => void;
+  onDelete: (id: string, title: string, amountPaise: number) => void;
   onCreateGoal: () => void;
-  onLogExpense: () => void;
+  onLogExpense: (item: Impulse) => void;
 };
 
-/** Memoized tactile card with staggered spring entry, 3D dial, and live jar preview. */
+/** Memoized Hick's-Law card with stable callback props and snappy 3D entrance. */
 export const ImpulseCard = memo(function ImpulseCard({
+  id,
   index = 0,
   item,
   nowMs,
@@ -839,27 +1389,37 @@ export const ImpulseCard = memo(function ImpulseCard({
 }: CardProps) {
   const c = useColors();
   const reduced = useReducedMotion();
+  const [menuOpen, setMenuOpen] = useState(false);
   const enter = useSharedValue(reduced ? 1 : 0);
-  const slide = useSharedValue(reduced ? 0 : 14);
+  const slide = useSharedValue(reduced ? 0 : 10);
+  const tilt = useSharedValue(reduced ? 0 : 4);
 
   useEffect(() => {
     if (reduced) {
       enter.value = 1;
       slide.value = 0;
+      tilt.value = 0;
       return;
     }
-    const delay = Math.min(index, 5) * 45;
-    enter.value = withDelay(delay, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
-    slide.value = withDelay(delay, withSpring(0, { damping: 16, stiffness: 220 }));
+    const delay = Math.min(index, 4) * 28;
+    enter.value = withDelay(delay, withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) }));
+    slide.value = withDelay(delay, withSpring(0, CARD_SPRING));
+    tilt.value = withDelay(delay, withSpring(0, CARD_SPRING));
     return () => {
       cancelAnimation(enter);
       cancelAnimation(slide);
+      cancelAnimation(tilt);
     };
-  }, [enter, index, reduced, slide]);
+  }, [enter, index, reduced, slide, tilt]);
 
   const cardStyle = useAnimatedStyle(() => ({
     opacity: enter.value,
-    transform: [{ translateY: slide.value }],
+    transform: [
+      { perspective: 900 },
+      { translateY: slide.value },
+      { rotateX: `${tilt.value}deg` },
+      { scale: 0.985 + enter.value * 0.015 },
+    ],
   }));
 
   const timer = cooldownProgress(item, nowMs);
@@ -880,67 +1440,79 @@ export const ImpulseCard = memo(function ImpulseCard({
         cardStyle,
       ]}
     >
-      <View
-        pointerEvents="none"
-        style={[
-          styles.cardGlint,
-          {
-            backgroundColor: isCooling && timer.isReady ? c.champagne : c.edge,
-            opacity: isCooling && timer.isReady ? 0.65 : 0.25,
-          },
-        ]}
-      />
-
-      <Row>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-          {isCooling && <CooldownRing3D progress={timer.progress} isReady={timer.isReady} />}
-          <View style={{ flex: 1, gap: 2 }}>
-            <Label heading>{item.title}</Label>
-            {(categoryName || item.note) && (
-              <Label small>{[categoryName, item.note].filter(Boolean).join(' · ')}</Label>
-            )}
-          </View>
-        </View>
-        <Amount value={item.amountPaise} />
-      </Row>
-
-      {isCooling && !timer.isReady && (
-        <>
-          <Row>
+      <View style={styles.cardHeader}>
+        {isCooling && <CooldownRing3D progress={timer.progress} isReady={timer.isReady} />}
+        {item.status === 'skipped' && <VaultTrophy3D size={40} />}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Label heading>{item.title}</Label>
+          {isCooling && !timer.isReady ? (
             <Label small tone="amber">
               {timer.label}
             </Label>
-            <Label small>{Math.round(timer.progress * 100)}% cooled</Label>
-          </Row>
-          <View style={[styles.track, { backgroundColor: c.canvas, borderColor: c.edge }]}>
-            <View
-              style={[
-                styles.trackFill,
-                {
-                  backgroundColor: c.champagne,
-                  width: `${Math.max(4, Math.round(timer.progress * 100))}%`,
-                },
-              ]}
-            />
-          </View>
-          <Row>
-            <AppButton label="Bought it" disabled={disabled} onPress={onBought} />
-            <AppButton label="Remove" disabled={disabled} onPress={onDelete} />
-          </Row>
-        </>
+          ) : isCooling && timer.isReady ? (
+            <Label small tone="champagne">
+              48h complete · Ready to decide
+            </Label>
+          ) : item.status === 'skipped' ? (
+            <Label small tone="champagne">
+              Saved to {goalTitle ?? 'Savings jar'}
+              {resolvedLabel ? ` · ${resolvedLabel}` : ''}
+            </Label>
+          ) : (
+            <Label small>Bought{resolvedLabel ? ` · ${resolvedLabel}` : ''}</Label>
+          )}
+          {(categoryName || item.note) && (
+            <Label small>{[categoryName, item.note].filter(Boolean).join(' · ')}</Label>
+          )}
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Amount value={item.amountPaise} />
+          {!isCooling || !timer.isReady ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Options for ${item.title}`}
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => {});
+                setMenuOpen((prev) => !prev);
+              }}
+              hitSlop={8}
+              style={styles.moreButton}
+            >
+              <Text style={[type.hint, { color: c.secondary, letterSpacing: 2 }]}>
+                {menuOpen ? '×' : '···'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      {isCooling && !timer.isReady && <AnimatedCooldownBar progress={timer.progress} />}
+
+      {isCooling && !timer.isReady && menuOpen && (
+        <View style={[styles.quietRow, { borderColor: c.edge }]}>
+          <QuietAction label="Bought it" disabled={disabled} onPress={() => onBought(id)} />
+          <QuietAction
+            label="Remove"
+            tone="coral"
+            disabled={disabled}
+            onPress={() => onDelete(id, item.title, item.amountPaise)}
+          />
+        </View>
       )}
 
       {isCooling && timer.isReady && (
         <>
-          <Label small tone="champagne">
-            48h complete · Ready to decide
-          </Label>
           {goals.length > 0 ? (
             <>
-              <Label small>Move {money(item.amountPaise)} to jar</Label>
-              <Choices items={goals} value={selectedGoalId} onChange={onSelectGoal} />
+              {goals.length > 1 && (
+                <Choices
+                  items={goals}
+                  value={selectedGoalId}
+                  onChange={(gId) => onSelectGoal(id, gId)}
+                />
+              )}
               {selectedGoal && (
-                <View style={[styles.previewStrip, { backgroundColor: c.raised, borderColor: c.edge }]}>
+                <View style={[styles.previewStrip, { backgroundColor: c.raised }]}>
                   <SavingsJar3D
                     size={40}
                     fillRatio={selectedGoal.savedPaise / Math.max(1, selectedGoal.targetPaise)}
@@ -955,57 +1527,77 @@ export const ImpulseCard = memo(function ImpulseCard({
                   </View>
                 </View>
               )}
-              <Row>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Skipped It, move ${money(item.amountPaise)} to savings jar`}
-                  disabled={disabled || !selectedGoalId}
-                  onPress={onSkip}
-                  style={({ pressed }) => [
-                    styles.primaryAction,
-                    {
-                      backgroundColor: pressed ? c.amber : c.champagne,
-                      opacity: disabled || !selectedGoalId ? 0.5 : 1,
-                      transform: [{ scale: pressed ? 0.97 : 1 }],
-                    },
-                  ]}
-                >
-                  <Text style={[type.body, { color: c.canvas, fontWeight: '700' }]}>
-                    Skipped It
-                  </Text>
-                </Pressable>
-                <AppButton label="Bought it" disabled={disabled} onPress={onBought} />
-                <AppButton label="Remove" disabled={disabled} onPress={onDelete} />
-              </Row>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Skipped It, move ${money(item.amountPaise)} to savings jar`}
+                disabled={disabled || !selectedGoalId}
+                onPress={() => onSkip(id)}
+                style={({ pressed }) => [
+                  styles.primaryActionFull,
+                  {
+                    backgroundColor: pressed ? c.amber : c.champagne,
+                    opacity: disabled || !selectedGoalId ? 0.5 : 1,
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                  },
+                ]}
+              >
+                <Text style={[type.body, { color: c.canvas, fontWeight: '700' }]}>
+                  Skipped It
+                </Text>
+              </Pressable>
+              <View style={styles.quietRowCentered}>
+                <QuietAction label="Bought it" disabled={disabled} onPress={() => onBought(id)} />
+                <QuietAction
+                  label="Remove"
+                  tone="coral"
+                  disabled={disabled}
+                  onPress={() => onDelete(id, item.title, item.amountPaise)}
+                />
+              </View>
             </>
           ) : (
-            <Row>
+            <>
               <AppButton label="Create savings jar" onPress={onCreateGoal} />
-              <AppButton label="Bought it" disabled={disabled} onPress={onBought} />
-              <AppButton label="Remove" disabled={disabled} onPress={onDelete} />
-            </Row>
+              <View style={styles.quietRowCentered}>
+                <QuietAction label="Bought it" disabled={disabled} onPress={() => onBought(id)} />
+                <QuietAction
+                  label="Remove"
+                  tone="coral"
+                  disabled={disabled}
+                  onPress={() => onDelete(id, item.title, item.amountPaise)}
+                />
+              </View>
+            </>
           )}
         </>
       )}
 
-      {item.status === 'skipped' && (
-        <Row>
-          <Label small tone="champagne">
-            Saved to {goalTitle ?? 'Savings jar'}
-            {resolvedLabel ? ` · ${resolvedLabel}` : ''}
-          </Label>
-          <AppButton label="Remove" disabled={disabled} onPress={onDelete} />
-        </Row>
+      {item.status === 'skipped' && menuOpen && (
+        <View style={[styles.quietRow, { borderColor: c.edge }]}>
+          <QuietAction
+            label="Remove"
+            tone="coral"
+            disabled={disabled}
+            onPress={() => onDelete(id, item.title, item.amountPaise)}
+          />
+        </View>
       )}
 
-      {item.status === 'bought' && (
-        <>
-          <Label small>Bought{resolvedLabel ? ` · ${resolvedLabel}` : ''}</Label>
-          <Row>
-            <AppButton label="Log expense" disabled={disabled} onPress={onLogExpense} />
-            <AppButton label="Remove" disabled={disabled} onPress={onDelete} />
-          </Row>
-        </>
+      {item.status === 'bought' && menuOpen && (
+        <View style={[styles.quietRow, { borderColor: c.edge }]}>
+          <QuietAction
+            label="Log expense"
+            tone="champagne"
+            disabled={disabled}
+            onPress={() => onLogExpense(item)}
+          />
+          <QuietAction
+            label="Remove"
+            tone="coral"
+            disabled={disabled}
+            onPress={() => onDelete(id, item.title, item.amountPaise)}
+          />
+        </View>
       )}
     </Animated.View>
   );
@@ -1014,9 +1606,22 @@ export const ImpulseCard = memo(function ImpulseCard({
 const styles = StyleSheet.create({
   heroWrap: {
     borderRadius: radius.card,
-    padding: space.gutter,
-    gap: 12,
+    paddingVertical: 22,
+    paddingHorizontal: space.gutter,
     overflow: 'hidden',
+  },
+  heroCenter: {
+    alignItems: 'center',
+    gap: 12,
+  },
+  heroTextCenter: {
+    alignItems: 'center',
+    gap: 2,
+  },
+  heroCoinCorner: {
+    position: 'absolute',
+    right: 4,
+    top: 2,
   },
   metallicFrame: {
     position: 'absolute',
@@ -1025,86 +1630,95 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   glint: {
     position: 'absolute',
     top: 0,
-    left: 16,
-    right: 16,
+    left: 24,
+    right: 24,
     height: 1.5,
-    opacity: 0.75,
+    opacity: 0.7,
   },
-  grainWrap: {
+  vaultHalo: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    justifyContent: 'space-evenly',
-    opacity: 0.06,
+    borderWidth: 1.5,
   },
-  grainLine: {
-    height: 1,
-    width: '100%',
-  },
-  pillRow: {
+  segTrack: {
     flexDirection: 'row',
-    gap: 8,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 4,
+    position: 'relative',
   },
-  statPill: {
+  segIndicator: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  segButton: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    alignItems: 'center',
     justifyContent: 'center',
-  },
-  flowStrip: {
-    borderRadius: radius.control,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
   },
   itemCard: {
     borderRadius: radius.card,
-    borderWidth: 1,
-    padding: space.gutter,
-    gap: space.gap,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 18,
+    gap: 14,
     overflow: 'hidden',
   },
-  cardGlint: {
-    position: 'absolute',
-    top: 0,
-    left: 16,
-    right: 16,
-    height: 1,
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  moreButton: {
+    minWidth: 48,
+    minHeight: 36,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  quietRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 4,
+  },
+  quietRowCentered: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 20,
   },
   previewStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderRadius: 12,
-    borderWidth: 1,
-    padding: 10,
+    padding: 12,
   },
   track: {
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1,
+    height: 4,
+    borderRadius: 2,
     overflow: 'hidden',
   },
   trackFill: {
     height: '100%',
-    borderRadius: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
   },
-  primaryAction: {
+  primaryActionFull: {
     minHeight: 48,
-    minWidth: 120,
+    width: '100%',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: radius.control,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1118,8 +1732,8 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   lockStage: {
-    width: 56,
-    height: 56,
+    width: 58,
+    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1141,11 +1755,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    overflow: 'hidden',
   },
   jar3dMeniscus: {
     height: 3,
     width: '100%',
     backgroundColor: '#FFF2BE',
+  },
+  jarBubble: {
+    position: 'absolute',
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#FFF7D6',
   },
   jar3dLabelWrap: {
     alignItems: 'center',

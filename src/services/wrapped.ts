@@ -1,6 +1,7 @@
 import { summarizeCashback } from './cashback';
 import { summarizeHeatmap } from './heatmap';
 import { localDate, type Entry } from './model';
+import { money } from './summary';
 
 export const WRAPPED_NOTIFICATION_TITLE = 'Monthly Money Wrapped';
 export const WRAPPED_NOTIFICATION_BODY = 'Your 4-card recap for last month is ready.';
@@ -396,4 +397,35 @@ export function summarizeWrapped(input: {
     savedVsLastMonth,
     biggestExpense,
   };
+}
+
+/** Plain-text monthly recap suitable for Share sheet or clipboard copy. */
+export function formatWrappedShareText(summary: WrappedSummary): string {
+  const lines = [`MyMoneyZ · ${summary.periodLabel} Wrapped`];
+  if (summary.topCategory) {
+    lines.push(
+      `• Top category: ${summary.topCategory.name} (${money(summary.topCategory.amountPaise)}, ${summary.topCategory.sharePct}%)`,
+    );
+  }
+  lines.push(
+    `• Best no-spend streak: ${summary.noSpendStreak.bestDays} ${summary.noSpendStreak.bestDays === 1 ? 'day' : 'days'} (${summary.noSpendStreak.noSpendCount}/${summary.noSpendStreak.elapsedDays} days ₹0)`,
+  );
+  if (summary.savedVsLastMonth.prevMonthAvailable && summary.savedVsLastMonth.prevHasData) {
+    const prevLabel = formatMonthLabel(summary.savedVsLastMonth.prevPeriod);
+    const sign =
+      summary.savedVsLastMonth.deltaPaise > 0
+        ? '+'
+        : summary.savedVsLastMonth.deltaPaise < 0
+          ? '−'
+          : '';
+    lines.push(
+      `• Vs ${prevLabel}: ${sign}${money(Math.abs(summary.savedVsLastMonth.deltaPaise))}`,
+    );
+  }
+  if (summary.biggestExpense) {
+    lines.push(
+      `• Biggest expense: ${summary.biggestExpense.categoryName} · ${money(summary.biggestExpense.amountPaise)} (${summary.biggestExpense.dateLabel})`,
+    );
+  }
+  return lines.join('\n');
 }

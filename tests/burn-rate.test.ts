@@ -2,7 +2,13 @@ import { DatabaseSync } from 'node:sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Firestore } from 'firebase/firestore';
 import { Cache } from '../src/services/cache';
-import { computePaceItem, getMonthClock, summarizeBurnRate } from '../src/services/burnRate';
+import {
+  computePaceItem,
+  formatRunwayLabel,
+  getMonthClock,
+  simulateDailyPace,
+  summarizeBurnRate,
+} from '../src/services/burnRate';
 import { Ledger } from '../src/services/ledger';
 import { localDate, seeds } from '../src/services/model';
 import { view } from '../src/services/summary';
@@ -176,6 +182,60 @@ describe('burn-rate math', () => {
     expect(summary.hotCategories.map((c) => c.id)).toEqual(['c_over', 'c_crit', 'c_fast']);
     expect(summary.fastCount).toBe(3);
     expect(summary.onTrackCount).toBe(1);
+  });
+
+  test('simulateDailyPace projects under-budget savings and over-budget warnings accurately', () => {
+    const clock = getMonthClock('2026-12', 31, '2026-12-18');
+    const item = computePaceItem({
+      id: 'overall',
+      name: 'Monthly',
+      limitPaise: 1_000_000, // ₹10,000
+      spentPaise: 740_000, // ₹7,400 (~₹411/day burn, 14 days left)
+      clock,
+      isOverall: true,
+    });
+
+    // Trimming ₹250/day drops daily spend to ~₹161/day -> finishes under budget
+    const trimmed = simulateDailyPace(item, clock, -25_000);
+    expect(trimmed.onBudget).toBe(true);
+    expect(trimmed.projectedDeltaPaise).toBeGreaterThan(0);
+    expect(trimmed.status).toBe('fast'); // ~97% used
+
+    // Adding ₹100/day pushes projected spend well over budget
+    const faster = simulateDailyPace(item, clock, 10_000);
+    expect(faster.onBudget).toBe(false);
+    expect(faster.projectedDeltaPaise).toBeLessThan(0);
+    expect(faster.status).toBe('over');
+  });
+
+  test('formatRunwayLabel returns plain-English runway phrasing across states', () => {
+    const clock = getMonthClock('2026-12', 31, '2026-12-18');
+    const safe = computePaceItem({
+      id: 'c1',
+      name: 'Groceries',
+      limitPaise: 1_000_000,
+      spentPaise: 400_000,
+      clock,
+    });
+    expect(formatRunwayLabel(safe, clock)).toBe('Lasts all month');
+
+    const hot = computePaceItem({
+      id: 'c2',
+      name: 'Food',
+      limitPaise: 1_000_000,
+      spentPaise: 740_000,
+      clock,
+    });
+    expect(formatRunwayLabel(hot, clock)).toBe('Runs out in 6 days');
+
+    const over = computePaceItem({
+      id: 'c3',
+      name: 'Bills',
+      limitPaise: 500_000,
+      spentPaise: 550_000,
+      clock,
+    });
+    expect(formatRunwayLabel(over, clock)).toBe('Limit reached');
   });
 });
 

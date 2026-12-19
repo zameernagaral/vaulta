@@ -85,30 +85,7 @@ export function LedgerScreen({
               <Label>Reconnect to load this month.</Label>
             )
           ) : (
-            <>
-              {name === 'Budgets' && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8 }}
-                >
-                  <AppButton
-                    label="Bills and goals"
-                    onPress={() => router.push('/recurring-goals')}
-                  />
-                  <AppButton
-                    label="Impulse vault"
-                    onPress={() => router.push('/impulse-vault')}
-                  />
-                  <AppButton label="Burn rate" onPress={() => router.push('/burn-rate')} />
-                  <AppButton
-                    label="Savings jars"
-                    onPress={() => router.push('/liquid-jars')}
-                  />
-                </ScrollView>
-              )}
-              <LedgerRows name={name} />
-            </>
+            <LedgerRows name={name} />
           )}
         </ScrollView>
       )}

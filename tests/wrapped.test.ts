@@ -13,6 +13,7 @@ import {
   defaultWrappedPeriod,
   formatMonthLabel,
   formatShortDate,
+  formatWrappedShareText,
   isFirstOfMonth,
   shiftPeriod,
   summarizeWrapped,
@@ -357,6 +358,41 @@ describe('summarizeWrapped', () => {
 
     expect(zeroed.noSpendStreak.bestDays).toBe(3);
     expect(zeroed.noSpendStreak.rangeLabel).toBe('Nov 1 – Nov 3');
+  });
+
+  it('formats a clean shareable monthly recap text', () => {
+    const result = summarizeWrapped({
+      period: '2026-11',
+      today: '2026-12-01',
+      records: [
+        makeTx('food_1', {
+          type: 'expense',
+          amountPaise: 100000,
+          categoryId: 'cat_food',
+          occurredAt: isoAt('2026-11-02'),
+          monthKey: '2026-11',
+        }),
+      ],
+      previousRecords: [
+        makeTx('food_oct', {
+          type: 'expense',
+          amountPaise: 150000,
+          categoryId: 'cat_food',
+          occurredAt: isoAt('2026-10-02'),
+          monthKey: '2026-10',
+        }),
+      ],
+      account,
+      resolve,
+      category,
+    });
+
+    const text = formatWrappedShareText(result);
+    expect(text).toContain('MyMoneyZ · Nov 2026 Wrapped');
+    expect(text).toContain('Top category: Food & Dining');
+    expect(text).toContain('Best no-spend streak:');
+    expect(text).toContain('Vs Oct 2026: +₹500');
+    expect(text).toContain('Biggest expense: Food & Dining');
   });
 });
 

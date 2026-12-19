@@ -246,3 +246,60 @@ test('Records screen renders the Impulse vault entry card', async () => {
   expect(await screen.findByText('Impulse vault')).toBeTruthy();
   expect(screen.getByText('Open vault')).toBeTruthy();
 });
+
+test('Minimalist Hick-law layout: 3D vault wheel, focused composer, History tab, and progressive disclosure', async () => {
+  mockRows.push({
+    kind: 'goals',
+    id: 'goal_1',
+    data: {
+      title: 'Emergency Fund',
+      targetPaise: 1000000,
+      savedPaise: 150000,
+      targetDate: null,
+      color: 'champagne',
+      icon: 'savings',
+    },
+  });
+  mockRows.push({
+    kind: 'impulses',
+    id: 'imp_win',
+    data: {
+      title: 'Watch',
+      amountPaise: 300000,
+      note: '',
+      categoryId: null,
+      createdAt: '2026-12-10T10:00:00.000Z',
+      expiresAt: '2026-12-12T10:00:00.000Z',
+      status: 'skipped',
+      goalId: 'goal_1',
+      resolvedAt: '2026-12-12T12:00:00.000Z',
+      deletedAt: null,
+    },
+  });
+
+  await renderRouter('app', { initialUrl: '/impulse-vault' });
+
+  // Interactive 3D vault door wheel spin
+  const wheel = await screen.findByLabelText('Spin 3D vault wheel');
+  await fireEvent.press(wheel);
+
+  // Switch to History tab via 2-option segmented control & see 3D coin stack banner
+  await fireEvent.press(screen.getByText('History (1)'));
+  expect(await screen.findByText('1 impulse buy skipped')).toBeTruthy();
+  expect(screen.getByText('₹3,000 moved to your savings jars')).toBeTruthy();
+
+  // Progressive disclosure: Remove is hidden until card options menu is tapped
+  expect(screen.queryByText('Remove')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Options for Watch'));
+  expect(await screen.findByText('Remove')).toBeTruthy();
+
+  // Open focused composer via single thumb-zone CTA
+  await fireEvent.press(screen.getByLabelText('Lock temptation'));
+  await fireEvent.press(screen.getByLabelText('Set amount ₹1,500'));
+  expect(await screen.findByText(/Locks ₹1,500 until/)).toBeTruthy();
+
+  // Collapsible optional note toggle
+  expect(screen.queryByLabelText('Note (optional)')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Add optional note or category'));
+  expect(await screen.findByLabelText('Note (optional)')).toBeTruthy();
+});

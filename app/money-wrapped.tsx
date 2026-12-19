@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { BottomSheet } from '../src/components/BottomSheet';
 import {
   WrappedBevelKeycap,
   WrappedCardDeck,
   WrappedEmptyState3D,
+  WrappedLoadingCard3D,
   WrappedProgressBar,
   WrappedSectionTransition,
   WrappedToastBanner,
   useWrappedGyroTilt,
 } from '../src/components/MoneyWrapped3D';
-import { AppCard } from '../src/components/kit';
-import { Label, Problem, Skeleton } from '../src/components/ui';
+import { ScreenShell } from '../src/components/kit';
+import { Label, Problem } from '../src/components/ui';
 import { localDate, month, type Entry } from '../src/services/model';
 import { useLedger } from '../src/services/navigation';
 import {
@@ -24,10 +25,11 @@ import {
 import {
   defaultWrappedPeriod,
   formatMonthLabel,
+  formatWrappedShareText,
   shiftPeriod,
   summarizeWrapped,
 } from '../src/services/wrapped';
-import { type as typeTokens, useColors } from '../src/theme/tokens';
+import { space, type as typeTokens, useColors } from '../src/theme/tokens';
 
 type TxItem = { id: string; data: Entry };
 
@@ -56,6 +58,7 @@ export default function MoneyWrappedScreen() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const monthCacheRef = useRef<Map<string, TxItem[]>>(new Map());
 
   const { tiltX, tiltY } = useWrappedGyroTilt(true);
 
@@ -88,7 +91,17 @@ export default function MoneyWrappedScreen() {
     const prevPeriod = shiftPeriod(targetPeriod, -1);
 
     async function load() {
-      setLoading(true);
+      const cachedCurrent = reloadTick === 0 ? monthCacheRef.current.get(targetPeriod) : undefined;
+      const cachedPrev = reloadTick === 0 ? monthCacheRef.current.get(prevPeriod) : undefined;
+
+      if (cachedCurrent) {
+        setRecords(cachedCurrent);
+        setPreviousRecords(cachedPrev ?? null);
+        setActiveIndex(0);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       setLoadError('');
 
       const fetchMonth = async (period: string): Promise<TxItem[]> => {
@@ -102,19 +115,21 @@ export default function MoneyWrappedScreen() {
       };
 
       try {
-        const currentRows = await fetchMonth(targetPeriod);
-        let prevRows: TxItem[] | null = null;
-        try {
-          prevRows = await fetchMonth(prevPeriod);
-        } catch {
-          prevRows = null;
-        }
+        const [currentRows, prevRows] = await Promise.all([
+          fetchMonth(targetPeriod),
+          fetchMonth(prevPeriod).catch(() => null),
+        ]);
         if (!live) return;
+        monthCacheRef.current.set(targetPeriod, currentRows);
+        if (prevRows !== null) {
+          monthCacheRef.current.set(prevPeriod, prevRows);
+        }
         setRecords(currentRows);
         setPreviousRecords(prevRows);
         setActiveIndex(0);
       } catch {
         if (!live) return;
+        monthCacheRef.current.delete(targetPeriod);
         setRecords([]);
         setPreviousRecords(null);
         setLoadError(`Could not load ${formatMonthLabel(targetPeriod)}. Connect and tap Retry.`);
@@ -161,8 +176,9 @@ export default function MoneyWrappedScreen() {
     targetPeriod === currentMonth
       ? `${formatMonthLabel(targetPeriod)} · In progress`
       : formatMonthLabel(targetPeriod);
+  const showDeck = !loading && !loadError && summary.hasActivity;
 
-  function closeSheet() {
+  function closeScreen() {
     Keyboard.dismiss();
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/records');
@@ -173,6 +189,23 @@ export default function MoneyWrappedScreen() {
     if (next > currentMonth) return;
     void Haptics.selectionAsync().catch(() => {});
     setTargetPeriod(next);
+  }
+
+  async function handleShareRecap() {
+    const text = formatWrappedShareText(summary);
+    try {
+      await Share.share({ message: text, title: `${summary.periodLabel} Money Wrapped` });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast('Recap ready to share.');
+    } catch {
+      try {
+        await Clipboard.setStringAsync(text);
+        void Haptics.selectionAsync().catch(() => {});
+        showToast('Recap copied to clipboard.');
+      } catch {
+        setError('Could not share recap right now.');
+      }
+    }
   }
 
   async function handleToggleReminder() {
@@ -199,10 +232,97 @@ export default function MoneyWrappedScreen() {
   }
 
   return (
-    <BottomSheet
-      title="Money Wrapped"
-      expanded
-      footer={
+    <ScreenShell>
+      <View style={[styles.container, { backgroundColor: c.canvas }]}>
+        {/* Top story progress bar (only when viewing cards) */}
+        {showDeck && (
+          <WrappedProgressBar
+            activeIndex={activeIndex}
+            onSelect={(index) => {
+              if (index === activeIndex) return;
+              void Haptics.selectionAsync().catch(() => {});
+              setActiveIndex(index);
+            }}
+          />
+        )}
+
+        {/* Whisper-quiet top bar: month selector + single Close button */}
+        <View style={styles.topBar}>
+          <View style={styles.topSpacer} />
+          <View style={styles.monthStrip}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Previous month"
+              onPress={() => stepMonth(-1)}
+              style={styles.iconHit}
+            >
+              <Text style={[typeTokens.title, { color: c.secondary }]}>‹</Text>
+            </Pressable>
+            <Text style={[typeTokens.body, { color: c.ink, fontWeight: '600' }]}>
+              {monthLabel}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Next month"
+              accessibilityState={{ disabled: !canGoForward }}
+              disabled={!canGoForward}
+              onPress={() => stepMonth(1)}
+              style={[styles.iconHit, !canGoForward && { opacity: 0.25 }]}
+            >
+              <Text style={[typeTokens.title, { color: c.secondary }]}>›</Text>
+            </Pressable>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={closeScreen}
+            style={styles.iconHit}
+          >
+            <Text style={[typeTokens.section, { color: c.secondary }]}>×</Text>
+          </Pressable>
+        </View>
+
+        {/* Main Stage */}
+        <View style={styles.stage}>
+          {loading ? (
+            <WrappedSectionTransition key={`loading-${targetPeriod}`} delay={0} style={styles.stage}>
+              <WrappedLoadingCard3D />
+            </WrappedSectionTransition>
+          ) : loadError ? (
+            <WrappedSectionTransition key={`error-${targetPeriod}`} delay={0} style={styles.errorStage}>
+              <Label heading>Offline or uncached</Label>
+              <Label small>{loadError}</Label>
+              <WrappedBevelKeycap
+                label="Retry"
+                tone="primary"
+                onPress={() => setReloadTick((n) => n + 1)}
+                style={styles.retryCta}
+              />
+            </WrappedSectionTransition>
+          ) : !summary.hasActivity ? (
+            <WrappedSectionTransition key={`empty-${targetPeriod}`} delay={0} style={styles.stage}>
+              <WrappedEmptyState3D
+                periodLabel={summary.periodLabel}
+                onLogEntry={() => router.push('/quick-add')}
+                onPrevMonth={() => stepMonth(-1)}
+              />
+            </WrappedSectionTransition>
+          ) : (
+            <WrappedSectionTransition key={`deck-${targetPeriod}`} delay={0} style={styles.stage}>
+              <WrappedCardDeck
+                summary={summary}
+                activeIndex={activeIndex}
+                onSelectIndex={setActiveIndex}
+                onDone={closeScreen}
+                onShare={() => void handleShareRecap()}
+                tiltX={tiltX}
+                tiltY={tiltY}
+              />
+            </WrappedSectionTransition>
+          )}
+        </View>
+
+        {/* Quiet footer: toast + 1st-of-month alert switch */}
         <View style={styles.footer}>
           <Problem text={error} />
           <WrappedToastBanner message={toast} />
@@ -227,95 +347,51 @@ export default function MoneyWrappedScreen() {
             </Text>
           </Pressable>
         </View>
-      }
-    >
-      <WrappedSectionTransition delay={0}>
-        <View style={styles.monthStrip}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous month"
-            onPress={() => stepMonth(-1)}
-            style={styles.monthArrow}
-          >
-            <Text style={[typeTokens.title, { color: c.secondary }]}>‹</Text>
-          </Pressable>
-          <Text style={[typeTokens.body, { color: c.ink, fontWeight: '600' }]}>{monthLabel}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next month"
-            accessibilityState={{ disabled: !canGoForward }}
-            disabled={!canGoForward}
-            onPress={() => stepMonth(1)}
-            style={[styles.monthArrow, !canGoForward && { opacity: 0.3 }]}
-          >
-            <Text style={[typeTokens.title, { color: c.secondary }]}>›</Text>
-          </Pressable>
-        </View>
-      </WrappedSectionTransition>
-
-      {loading ? (
-        <WrappedSectionTransition delay={60}>
-          <Skeleton />
-        </WrappedSectionTransition>
-      ) : loadError ? (
-        <WrappedSectionTransition delay={60}>
-          <AppCard>
-            <Label heading>Offline or uncached</Label>
-            <Label small>{loadError}</Label>
-            <WrappedBevelKeycap
-              label="Retry"
-              tone="primary"
-              onPress={() => setReloadTick((n) => n + 1)}
-            />
-          </AppCard>
-        </WrappedSectionTransition>
-      ) : !summary.hasActivity ? (
-        <WrappedSectionTransition delay={60}>
-          <WrappedEmptyState3D
-            periodLabel={summary.periodLabel}
-            onLogEntry={() => router.push('/quick-add')}
-            onPrevMonth={() => stepMonth(-1)}
-          />
-        </WrappedSectionTransition>
-      ) : (
-        <WrappedSectionTransition delay={70} style={styles.deckSection}>
-          <WrappedProgressBar
-            activeIndex={activeIndex}
-            onSelect={(index) => {
-              if (index === activeIndex) return;
-              void Haptics.selectionAsync().catch(() => {});
-              setActiveIndex(index);
-            }}
-          />
-          <WrappedCardDeck
-            summary={summary}
-            activeIndex={activeIndex}
-            onSelectIndex={setActiveIndex}
-            onDone={closeSheet}
-            tiltX={tiltX}
-            tiltY={tiltY}
-          />
-        </WrappedSectionTransition>
-      )}
-    </BottomSheet>
+      </View>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    paddingHorizontal: space.gutter,
+    paddingBottom: 12,
+    justifyContent: 'space-between',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  topSpacer: {
+    width: 48,
+  },
   monthStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 4,
   },
-  monthArrow: {
+  iconHit: {
     width: 48,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deckSection: {
-    gap: 8,
+  stage: {
+    flex: 1,
+  },
+  errorStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+  },
+  retryCta: {
+    minWidth: 180,
+    marginTop: 8,
   },
   footer: {
     gap: 6,
@@ -324,15 +400,15 @@ const styles = StyleSheet.create({
   },
   alertSwitch: {
     minHeight: 48,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   alertDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
 });

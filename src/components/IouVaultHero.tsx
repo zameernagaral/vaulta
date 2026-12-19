@@ -1,5 +1,5 @@
-import { useEffect, useId } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { memo, useEffect, useId } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Gyroscope } from 'expo-sensors';
 import Animated, {
@@ -10,21 +10,23 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { radius, space, useColors } from '../theme/tokens';
-import { AppButton } from './kit';
-import { Amount, Label, Row } from './ui';
+import { radius, space, type as typography, useColors } from '../theme/tokens';
+import { IouScaleVault3D } from './IouModels3D';
+import { Amount } from './ui';
 
 type CoinProps = {
   size?: number;
   animate?: boolean;
 };
 
-/** 3D extruded Brushed Gold split-token coin with gentle UI-thread sway. */
-export function SplitCoin3D({ size = 48, animate = true }: CoinProps) {
+/** 3D extruded Brushed Gold split-token coin with gentle UI-thread sway (used in Records). */
+export const SplitCoin3D = memo(function SplitCoin3D({
+  size = 48,
+  animate = true,
+}: CoinProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const reduced = useReducedMotion();
   const sway = useSharedValue(0);
@@ -72,7 +74,11 @@ export function SplitCoin3D({ size = 48, animate = true }: CoinProps) {
   const faceId = `coinFace_${uid}`;
 
   return (
-    <Animated.View style={[{ width: size, height }, coinStyle]} accessible={false}>
+    <Animated.View
+      renderToHardwareTextureAndroid
+      style={[{ width: size, height }, coinStyle]}
+      accessible={false}
+    >
       <Svg width={size} height={height} viewBox="0 0 80 84">
         <Defs>
           <LinearGradient id={edgeId} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -118,21 +124,24 @@ export function SplitCoin3D({ size = 48, animate = true }: CoinProps) {
       </Svg>
     </Animated.View>
   );
-}
+});
 
 type HeroProps = {
   pendingTotalPaise: number;
   pendingCount: number;
   settledCount: number;
-  onNewSplit: () => void;
+  peopleCount?: number;
 };
 
-/** Interactive 3D gyroscope-tilting Brushed Gold IOU vault summary card. */
+/**
+ * Minimalist Hick's Law 3D Hero Stage:
+ * Centered 3D sculpture -> Hero total -> 1 quiet status line -> Hairline progress edge.
+ */
 export function IouVaultHero({
   pendingTotalPaise,
   pendingCount,
   settledCount,
-  onNewSplit,
+  peopleCount = 0,
 }: HeroProps) {
   const c = useColors();
   const focused = useIsFocused();
@@ -145,7 +154,9 @@ export function IouVaultHero({
   const barProgress = useSharedValue(reduced ? ratio : 0);
 
   useEffect(() => {
-    barProgress.value = reduced ? ratio : withTiming(ratio, { duration: 420 });
+    barProgress.value = reduced
+      ? ratio
+      : withTiming(ratio, { duration: 280, easing: Easing.out(Easing.cubic) });
   }, [barProgress, ratio, reduced]);
 
   useEffect(() => {
@@ -172,12 +183,15 @@ export function IouVaultHero({
         ) {
           return;
         }
-        Gyroscope.setUpdateInterval(32);
-        const clampTilt = (v: number) =>
-          withSpring(Math.min(4, Math.max(-4, v * 5)), { overshootClamping: true });
+        Gyroscope.setUpdateInterval(50);
+        const smoothTilt = (v: number) =>
+          withTiming(Math.min(4, Math.max(-4, v * 5)), {
+            duration: 75,
+            easing: Easing.out(Easing.quad),
+          });
         sub = Gyroscope.addListener((event) => {
-          tiltX.value = clampTilt(event.x);
-          tiltY.value = clampTilt(event.y);
+          tiltX.value = smoothTilt(event.x);
+          tiltY.value = smoothTilt(event.y);
         });
       } catch {
         stop();
@@ -197,24 +211,37 @@ export function IouVaultHero({
 
   const frameStyle = useAnimatedStyle(() => ({
     transform: [
-      { perspective: 800 },
+      { perspective: 860 },
       { rotateX: tiltX.value + 'deg' },
       { rotateY: tiltY.value + 'deg' },
     ],
   }));
 
   const glintStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tiltY.value * 22 }],
+    transform: [{ translateX: tiltY.value * 24 }],
   }));
 
   const progressStyle = useAnimatedStyle(() => ({
-    width: (barProgress.value * 100 + '%') as `${number}%`,
+    transform: [{ scaleX: Math.max(0.001, barProgress.value) }],
   }));
 
+  const subtitle =
+    totalCount === 0
+      ? 'Ready to split'
+      : pendingCount === 0
+        ? `${settledCount} of ${totalCount} settled`
+        : [
+            peopleCount > 0
+              ? `${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}`
+              : `${pendingCount} pending`,
+            `${settledCount} of ${totalCount} settled`,
+          ].join(' · ');
+
   return (
-    <View style={styles.cardWrap}>
+    <View style={styles.stageWrap}>
       <Animated.View
         pointerEvents="none"
+        renderToHardwareTextureAndroid
         style={[
           styles.metallicFrame,
           {
@@ -225,49 +252,33 @@ export function IouVaultHero({
         ]}
       >
         <Animated.View style={[styles.topGlint, { backgroundColor: c.champagne }, glintStyle]} />
-        <View style={styles.grainWrap}>
-          {Array.from({ length: 14 }, (_, i) => (
-            <View key={i} style={[styles.grainLine, { backgroundColor: c.edge }]} />
-          ))}
-        </View>
-      </Animated.View>
-
-      <Row>
-        <View style={styles.headerLeft}>
-          <Label small>Pending to collect</Label>
-          <Amount hero value={pendingTotalPaise} />
-        </View>
-        <SplitCoin3D size={52} animate={pendingCount > 0} />
-      </Row>
-
-      {totalCount > 0 && (
-        <View style={{ gap: 6 }}>
-          <View style={[styles.track, { backgroundColor: c.canvas, borderColor: c.edge }]}>
+        {totalCount > 0 && (
+          <View style={[styles.hairlineTrack, { backgroundColor: c.canvas }]}>
             <Animated.View
-              style={[styles.fill, { backgroundColor: c.champagne }, progressStyle]}
+              style={[styles.hairlineFill, { backgroundColor: c.champagne }, progressStyle]}
             />
           </View>
-          <Row>
-            <Label small>{`${settledCount} of ${totalCount} settled`}</Label>
-            <Label small tone="champagne">
-              {Math.round(ratio * 100)}%
-            </Label>
-          </Row>
-        </View>
-      )}
+        )}
+      </Animated.View>
 
-      <Row>
-        <Label small>{`${pendingCount} pending`}</Label>
-        <AppButton label="New split" onPress={onNewSplit} />
-      </Row>
+      <IouScaleVault3D pendingCount={pendingCount} size={96} animate={focused} />
+
+      <View style={styles.copyStack}>
+        <Amount hero align="center" value={pendingTotalPaise} />
+        <Text style={[typography.hint, { color: c.secondary, textAlign: 'center' }]}>
+          {subtitle}
+        </Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  cardWrap: {
-    padding: space.gutter,
-    gap: 12,
+  stageWrap: {
+    paddingVertical: 20,
+    paddingHorizontal: space.gutter,
+    alignItems: 'center',
+    gap: 10,
   },
   metallicFrame: {
     position: 'absolute',
@@ -278,33 +289,24 @@ const styles = StyleSheet.create({
   },
   topGlint: {
     height: 1.5,
-    width: '48%',
+    width: '44%',
     alignSelf: 'center',
     opacity: 0.75,
   },
-  grainWrap: {
+  hairlineTrack: {
     position: 'absolute',
-    right: -24,
-    top: 0,
-    transform: [{ rotate: '-32deg' }],
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
   },
-  grainLine: {
-    width: 190,
-    height: 1,
-    marginTop: 6,
-    opacity: 0.14,
-  },
-  headerLeft: {
-    flex: 1,
-    gap: 4,
-  },
-  track: {
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  fill: {
+  hairlineFill: {
+    width: '100%',
     height: '100%',
+    transformOrigin: 'left',
+  },
+  copyStack: {
+    alignItems: 'center',
+    gap: 4,
   },
 });

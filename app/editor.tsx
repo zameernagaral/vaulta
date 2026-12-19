@@ -1,16 +1,45 @@
 import { reminders, reminderHelp, reminderKey, setReminder } from '../src/services/reminders';
-import { useEffect, useState } from 'react';
-import { Alert, Keyboard, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import {
+  BillHeroStage3D,
+  MinimalDetailsDrawer,
+  MinimalDueDayPicker,
+  MinimalFadeIn,
+  MinimalQuickStarters,
+} from '../src/components/BillEditor3D';
 import { BottomSheet } from '../src/components/BottomSheet';
+import { BudgetEnvelope3D } from '../src/components/BudgetModels3D';
+import { CategoryToken3D } from '../src/components/Categories3D';
 import { VaultShield3D } from '../src/components/SpendableVaultHero';
 import { AppButton, AppCard, AppInput } from '../src/components/kit';
 import { Label, Choices, Problem, Row } from '../src/components/ui';
+import {
+  formatOrdinalDay,
+  inferBillEmblem,
+  matchCategoryForBill,
+  type BillEmblemId,
+  type BillQuickTemplate,
+} from '../src/services/billsGoals';
+import { classifyBudgetHealth, suggestBudgetPresets } from '../src/services/budgets';
+import {
+  CATEGORY_ICONS,
+  CATEGORY_TEMPLATES,
+  CATEGORY_THEMES,
+  normalizeCategoryIcon,
+  normalizeCategoryTheme,
+  resolveCategoryVisual,
+  type CategoryIconId,
+  type CategoryThemeId,
+} from '../src/services/categories';
 import { useLedger } from '../src/services/navigation';
 import { JAR_THEMES, normalizeJarTheme } from '../src/services/liquidJars';
 import { isAccountProtected } from '../src/services/spendable';
-import { view, paise } from '../src/services/summary';
+import { view, paise, money } from '../src/services/summary';
 import { models } from '../src/services/model';
+import { useColors } from '../src/theme/tokens';
 
 const titles = {
   accounts: 'Account',
@@ -26,8 +55,8 @@ export default function Editor() {
     target: string;
   }>();
   const ledger = useLedger(),
-    cache = ledger.cache,
-    s = view(cache);
+    cache = ledger.cache;
+  const s = useMemo(() => view(cache), [cache]);
   const a = s.accounts.find((r) => r.id === id)?.data;
   const c = cache.list('categories').find((r) => r.id === id)?.data;
   const bill = cache.list('recurring').find((r) => r.id === id)?.data;
@@ -41,10 +70,39 @@ export default function Editor() {
   const [accountType, setType] = useState<string>(a?.type ?? 'bank');
   const [isProtected, setIsProtected] = useState<boolean>(a ? isAccountProtected(a) : false);
   const [manualShield, setManualShield] = useState<boolean>(!!a);
-  const [day, setDay] = useState(String(bill?.dayOfMonth ?? 1));
+  const expenseCategories = useMemo(
+    () => s.categories.filter((r) => r.data.kind === 'expense'),
+    [s.categories],
+  );
+  const billAccountOptions = useMemo(
+    () => s.active.map((r) => ({ id: r.id, name: r.data.name })),
+    [s.active],
+  );
+  const billCategoryOptions = useMemo(
+    () => expenseCategories.map((r) => ({ id: r.id, name: r.data.name })),
+    [expenseCategories],
+  );
+  const [day, setDay] = useState(String(bill?.dayOfMonth ?? 5));
   const [account, setAccount] = useState(bill?.accountId ?? s.active[0]?.id ?? '');
-  const [category, setCategory] = useState(bill ? s.resolve(bill.categoryId) : '');
+  const [category, setCategory] = useState(
+    bill
+      ? s.resolve(bill.categoryId)
+      : kind === 'recurring'
+        ? (expenseCategories[0]?.id ?? '')
+        : '',
+  );
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [billEmblemOverride, setBillEmblemOverride] = useState<BillEmblemId | null>(null);
+  const [billReminder, setBillReminder] = useState(false);
+  const [billReminderTouched, setBillReminderTouched] = useState(false);
+  const [previewPulse, setPreviewPulse] = useState(0);
   const [extra, setExtra] = useState('');
+  const colors = useColors();
+  const initialCatVisual = c
+    ? resolveCategoryVisual(c)
+    : { icon: (target === 'income' ? 'salary' : 'tag') as CategoryIconId, theme: CATEGORY_THEMES[0] };
+  const [catIcon, setCatIcon] = useState<CategoryIconId>(initialCatVisual.icon);
+  const [catColor, setCatColor] = useState<CategoryThemeId>(initialCatVisual.theme.id);
   const [jarTheme, setJarTheme] = useState(() => normalizeJarTheme(goal?.color));
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false),
@@ -52,11 +110,23 @@ export default function Editor() {
   useEffect(() => {
     if (done) router.back();
   }, [done]);
-  function update(fn: () => void) {
+  useEffect(() => {
+    if (kind !== 'recurring' || !id) return;
+    let active = true;
+    void reminders(cache.uid)
+      .then((keys) => {
+        if (active) setBillReminder(keys.includes(reminderKey(cache.uid, id)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [cache.uid, id, kind]);
+  const update = useCallback((fn: () => void) => {
     setDirty(true);
     setError('');
     fn();
-  }
+  }, []);
   function save(remove = false) {
     if (done) return;
     Keyboard.dismiss();
@@ -120,8 +190,8 @@ export default function Editor() {
                 name: title,
                 kind: group,
                 usageCount: c?.usageCount ?? 0,
-                icon: 'sell',
-                color: 'metal',
+                icon: normalizeCategoryIcon(catIcon),
+                color: normalizeCategoryTheme(catColor),
                 isSystem: false,
               },
               id || undefined,
@@ -143,13 +213,13 @@ export default function Editor() {
             if (remove || b.data.categoryId !== target) ledger.save('budgets', null, b.id);
           break;
         }
-        case 'recurring':
+        case 'recurring': {
           if (
             !remove &&
             (!account || !category || !Number.isInteger(+day) || +day < 1 || +day > 31)
           )
             return fail('Choose an account, category and day from 1 to 31.');
-          ledger.save(
+          const savedId = ledger.save(
             'recurring',
             remove
               ? null
@@ -165,16 +235,30 @@ export default function Editor() {
                 },
             id || undefined,
           );
-          if (id && bill && (remove || +day !== bill.dayOfMonth)) {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          if (remove && id) {
             void reminders(cache.uid)
               .then((keys) =>
                 keys.includes(reminderKey(cache.uid, id))
-                  ? setReminder(cache.uid, id, +day, !remove)
+                  ? setReminder(cache.uid, id, +day, false)
                   : undefined,
               )
               .catch(reminderHelp);
+          } else if (!remove) {
+            if (billReminderTouched) {
+              void setReminder(cache.uid, savedId, +day, billReminder, true).catch(reminderHelp);
+            } else if (id && bill && +day !== bill.dayOfMonth) {
+              void reminders(cache.uid)
+                .then((keys) =>
+                  keys.includes(reminderKey(cache.uid, id))
+                    ? setReminder(cache.uid, id, +day, true)
+                    : undefined,
+                )
+                .catch(reminderHelp);
+            }
           }
           break;
+        }
         case 'goals':
           ledger.save(
             'goals',
@@ -200,18 +284,71 @@ export default function Editor() {
     }
   }
   const action = kind === 'accounts' ? (a?.isArchived ? 'Restore' : 'Archive') : 'Delete';
+  const sheetTitle =
+    kind === 'budgets'
+      ? s.category(target)
+      : kind === 'recurring'
+        ? id
+          ? 'Edit bill'
+          : 'Add bill'
+        : titles[kind];
+  const saveLabel = kind === 'recurring' ? (id ? 'Save changes' : 'Save bill') : 'Save';
+  const handleSelectBillTemplate = useCallback(
+    (tpl: BillQuickTemplate) => {
+      update(() => {
+        setSelectedTemplateId(tpl.id);
+        setBillEmblemOverride(tpl.emblem);
+        setName(tpl.title);
+        setAmount(String(tpl.amountPaise / 100));
+        setDay(String(tpl.dayOfMonth));
+        const matched = matchCategoryForBill(tpl.categoryHints, s.categories);
+        if (matched) setCategory(matched);
+        setPreviewPulse((p) => p + 1);
+      });
+    },
+    [s.categories, update],
+  );
+  const handleBillAmountChange = useCallback(
+    (v: string) => update(() => setAmount(v)),
+    [update],
+  );
+  const handleBillDayChange = useCallback(
+    (nextDay: number) =>
+      update(() => {
+        setDay(String(nextDay));
+        setPreviewPulse((p) => p + 1);
+      }),
+    [update],
+  );
+  const handleBillReminderToggle = useCallback(
+    (next: boolean) =>
+      update(() => {
+        setBillReminder(next);
+        setBillReminderTouched(true);
+      }),
+    [update],
+  );
+  const handleBillAccountSelect = useCallback(
+    (nextId: string) => update(() => setAccount(nextId)),
+    [update],
+  );
+  const handleBillCategorySelect = useCallback(
+    (nextId: string) => update(() => setCategory(nextId)),
+    [update],
+  );
   return (
     <BottomSheet
-      title={kind === 'budgets' ? s.category(target) : titles[kind]}
+      title={sheetTitle}
+      expanded={kind === 'recurring'}
       dirty={dirty && !done}
       footer={
         <>
           <Problem text={error} />
-          <AppButton label="Save" disabled={done} onPress={() => save()} />
+          <AppButton label={saveLabel} disabled={done} onPress={() => save()} />
         </>
       }
     >
-      {kind !== 'budgets' && (
+      {kind !== 'budgets' && kind !== 'recurring' && (
         <AppInput
           label="Name"
           maxLength={100}
@@ -260,7 +397,41 @@ export default function Editor() {
           </AppCard>
         </>
       )}
-      {kind !== 'categories' && (
+      {kind === 'budgets' && (() => {
+        const spent = s.spent.get(target) ?? 0;
+        const draftPaise = paise(amount);
+        const validLimit = Number.isFinite(draftPaise) && draftPaise > 0 ? draftPaise : 0;
+        const health = classifyBudgetHealth(spent, validLimit);
+        const usedPct = validLimit > 0 ? Math.round((spent / validLimit) * 100) : 0;
+        const presets = suggestBudgetPresets(spent);
+        return (
+          <AppCard>
+            <Row>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                <BudgetEnvelope3D usedPct={usedPct} health={health} size={56} animate />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Label heading>{`${money(spent)} spent`}</Label>
+                  <Label small tone={health === 'over' ? 'coral' : health === 'near' ? 'amber' : 'champagne'}>
+                    {validLimit > 0
+                      ? spent > validLimit
+                        ? `Over by ${money(spent - validLimit)} (${usedPct}%)`
+                        : `${money(validLimit - spent)} left (${usedPct}% used)`
+                      : 'Choose a preset or enter a limit'}
+                  </Label>
+                </View>
+              </View>
+            </Row>
+            <Label small>Quick presets</Label>
+            <Choices
+              wrap
+              items={presets.map((p) => [String(p / 100), money(p)])}
+              value={amount}
+              onChange={(v) => update(() => setAmount(v))}
+            />
+          </AppCard>
+        );
+      })()}
+      {kind !== 'categories' && kind !== 'recurring' && (
         <AppInput
           label={
             kind === 'accounts'
@@ -293,30 +464,195 @@ export default function Editor() {
           />
         </>
       )}
-      {kind === 'recurring' && (
-        <>
-          <AppInput
-            label="Due day"
-            keyboardType="number-pad"
-            value={day}
-            onChangeText={(v) => update(() => setDay(v))}
-          />
-          <Label small>Account</Label>
-          <Choices
-            items={s.active.map((r) => [r.id, r.data.name])}
-            value={account}
-            onChange={(v) => update(() => setAccount(v))}
-          />
-          <Label small>Category</Label>
-          <Choices
-            wrap
-            items={s.categories
-              .filter((r) => r.data.kind === 'expense')
-              .map((r) => [r.id, r.data.name])}
-            value={category}
-            onChange={(v) => update(() => setCategory(v))}
-          />
-        </>
+      {kind === 'recurring' && (() => {
+        const draftPaise = paise(amount);
+        const validPaise = Number.isFinite(draftPaise) && draftPaise > 0 ? draftPaise : 0;
+        const parsedDay = Number.isInteger(+day) && +day >= 1 && +day <= 31 ? +day : 1;
+        const emblem = billEmblemOverride ?? inferBillEmblem(name);
+        const selectedAccountObj = s.active.find((r) => r.id === account);
+        const selectedCategoryObj = expenseCategories.find((r) => r.id === category);
+
+        return (
+          <View style={{ gap: 20 }}>
+            {/* 1. Serene 3D Sculpted Totem + Centered Hero Amount */}
+            <MinimalFadeIn index={0}>
+              <BillHeroStage3D
+                emblem={emblem}
+                amountText={amount}
+                amountPaise={validPaise}
+                dayOfMonth={parsedDay}
+                pulseKey={previewPulse}
+                onChangeAmount={handleBillAmountChange}
+              />
+            </MinimalFadeIn>
+
+            {/* 2. Strictly 3 1-Tap Starters (new bill only) */}
+            {!id && (
+              <MinimalFadeIn index={1}>
+                <MinimalQuickStarters
+                  selectedId={selectedTemplateId}
+                  onSelect={handleSelectBillTemplate}
+                />
+              </MinimalFadeIn>
+            )}
+
+            {/* 3. Single Clean Bill Name Input */}
+            <MinimalFadeIn index={2}>
+              <AppInput
+                label="Bill name"
+                placeholder="e.g. House Rent, Wi-Fi"
+                maxLength={100}
+                value={name}
+                onChangeText={(v) =>
+                  update(() => {
+                    setSelectedTemplateId(null);
+                    setBillEmblemOverride(null);
+                    setName(v);
+                  })
+                }
+              />
+            </MinimalFadeIn>
+
+            {/* 4. Hick's Law Due Day Row (4 quick days + expandable 1-31 grid) */}
+            <MinimalFadeIn index={3}>
+              <MinimalDueDayPicker day={parsedDay} onChangeDay={handleBillDayChange} />
+            </MinimalFadeIn>
+
+            {/* 5. Progressive Disclosure Details (Account, Category, Reminder) */}
+            <MinimalFadeIn index={4}>
+              <MinimalDetailsDrawer
+                accountName={selectedAccountObj?.data.name ?? ''}
+                categoryName={selectedCategoryObj?.data.name ?? ''}
+                ordinalDay={formatOrdinalDay(parsedDay)}
+                reminderEnabled={billReminder}
+                onToggleReminder={handleBillReminderToggle}
+                accounts={billAccountOptions}
+                selectedAccountId={account}
+                onSelectAccount={handleBillAccountSelect}
+                categories={billCategoryOptions}
+                selectedCategoryId={category}
+                onSelectCategory={handleBillCategorySelect}
+              />
+            </MinimalFadeIn>
+          </View>
+        );
+      })()}
+      {kind === 'categories' && (
+        <View style={{ gap: 16 }}>
+          <View style={{ alignItems: 'center', gap: 8, paddingVertical: 8 }}>
+            <CategoryToken3D icon={catIcon} theme={catColor} size={78} animate selected pedestal />
+            <Label heading>{name.trim() || 'New category'}</Label>
+          </View>
+
+          {!id && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {CATEGORY_TEMPLATES.filter((t) => t.kind === (target === 'income' ? 'income' : 'expense'))
+                .slice(0, 3)
+                .map((tpl) => (
+                  <Pressable
+                    key={tpl.name}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Starter ${tpl.name}`}
+                    onPress={() =>
+                      update(() => {
+                        setName(tpl.name);
+                        setCatIcon(tpl.icon);
+                        setCatColor(tpl.color);
+                      })
+                    }
+                    style={{
+                      minHeight: 48,
+                      paddingHorizontal: 14,
+                      borderRadius: 99,
+                      backgroundColor: colors.metal,
+                      borderWidth: 1,
+                      borderColor: colors.edge,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Label small>{`+ ${tpl.name}`}</Label>
+                  </Pressable>
+                ))}
+            </ScrollView>
+          )}
+
+          <View style={{ gap: 8 }}>
+            <Label small>Icon</Label>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {CATEGORY_ICONS.map((opt) => {
+                const active = catIcon === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`Icon ${opt.label}`}
+                    onPress={() => update(() => setCatIcon(opt.id))}
+                    style={{
+                      width: 56,
+                      height: 56,
+                      borderRadius: 16,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: active ? colors.raised : colors.metal,
+                      borderWidth: 1,
+                      borderColor: active ? colors.champagne : colors.edge,
+                    }}
+                  >
+                    <CategoryToken3D icon={opt.id} theme={catColor} size={36} animate={false} />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          <View style={{ gap: 8 }}>
+            <Label small>Finish</Label>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              {CATEGORY_THEMES.map((t) => {
+                const active = catColor === t.id;
+                return (
+                  <Pressable
+                    key={t.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={t.label}
+                    onPress={() => update(() => setCatColor(t.id))}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 24,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderWidth: 2,
+                      borderColor: active ? colors.champagne : 'transparent',
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 17,
+                        backgroundColor: t.accentDark,
+                        borderWidth: 1,
+                        borderColor: t.rimStops[0],
+                      }}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </View>
       )}
       {kind === 'categories' && c && (
         <>

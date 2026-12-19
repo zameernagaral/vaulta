@@ -4,29 +4,56 @@ import {
   useEffect,
   useId,
   useRef,
-  useState,
 } from 'react';
-import { AppState, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useIsFocused } from 'expo-router';
 import { Gyroscope } from 'expo-sensors';
 import Animated, {
   cancelAnimation,
   Easing,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withRepeat,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import type { MonthClock, PaceItem, PaceStatus } from '../services/burnRate';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  LinearGradient,
+  Path,
+  Polygon,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import {
+  formatRunwayLabel,
+  type MonthClock,
+  type PaceItem,
+  type PaceSimulation,
+  type PaceStatus,
+} from '../services/burnRate';
 import { money } from '../services/summary';
 import { palettes, radius, space, type, useColors } from '../theme/tokens';
-import { AppButton, AppCard } from './kit';
 import { Amount, Label, Row } from './ui';
+
+export type StageModel = 'gauge' | 'hourglass';
+
+const SNAPPY_SPRING = { damping: 19, stiffness: 290, mass: 0.65 } as const;
+const NEEDLE_SPRING = { damping: 17, stiffness: 250, mass: 0.7 } as const;
+const PRESS_SPRING = { damping: 20, stiffness: 420, mass: 0.55 } as const;
 
 export function paceTone(status: PaceStatus): keyof typeof palettes.dark {
   if (status === 'over' || status === 'critical') return 'coral';
@@ -34,7 +61,16 @@ export function paceTone(status: PaceStatus): keyof typeof palettes.dark {
   return 'champagne';
 }
 
-function coachTip(item: PaceItem, clock: MonthClock): string {
+export function paceCoachLine(
+  item: PaceItem,
+  clock: MonthClock,
+  sim: PaceSimulation | null = null,
+): string {
+  if (sim) {
+    return sim.onBudget
+      ? `At ${money(sim.targetDailyPaise)}/day, finish ${money(sim.projectedDeltaPaise)} under budget.`
+      : `At ${money(sim.targetDailyPaise)}/day, finish ${money(Math.abs(sim.projectedDeltaPaise))} over budget.`;
+  }
   if (clock.kind === 'past') {
     return item.spentPaise <= item.limitPaise
       ? `Finished ${money(item.limitPaise - item.spentPaise)} under budget.`
@@ -42,17 +78,17 @@ function coachTip(item: PaceItem, clock: MonthClock): string {
   }
   if (clock.kind === 'future') {
     return item.spentPaise > 0
-      ? `Early spend logged before month starts (${money(item.spentPaise)}).`
-      : `Aim for ${money(item.idealDailyPaise)}/day once the month begins.`;
+      ? `Early spend of ${money(item.spentPaise)} logged.`
+      : `Aim for ${money(item.idealDailyPaise)}/day once the month starts.`;
   }
   if (item.status === 'over') {
-    return `Limit exceeded by ${money(item.spentPaise - item.limitPaise)} — pause or adjust limit.`;
+    return `Over limit by ${money(item.spentPaise - item.limitPaise)} — pause or adjust.`;
   }
   const daysWord = clock.daysRemaining === 1 ? 'day' : 'days';
   if (item.status === 'critical' || item.status === 'fast') {
-    return `Stay under ${money(item.safeDailyPaise)}/day for the next ${clock.daysRemaining} ${daysWord} to finish on budget.`;
+    return `Stay under ${money(item.safeDailyPaise)}/day for ${clock.daysRemaining} ${daysWord} to finish on budget.`;
   }
-  return `You're under pace — ${money(item.safeDailyPaise)}/day available for the next ${clock.daysRemaining} ${daysWord}.`;
+  return `On track with ${clock.daysRemaining} ${daysWord} left in the month.`;
 }
 
 type EmblemProps = {
@@ -61,35 +97,34 @@ type EmblemProps = {
   usedPct?: number;
   elapsedPct?: number;
   animate?: boolean;
+  stage?: boolean;
 };
 
 /**
- * 3D extruded Brushed Gold Chrono-Speedometer with dual concentric arcs
- * (calendar elapsed vs. spend progress) and a spring-animated needle.
+ * 3D extruded Brushed Gold Chrono-Speedometer with single-clock GPU idle motion,
+ * dual concentric arcs, orbital Today pip, and critically-damped spring needle.
  */
-export function PaceGaugeEmblem3D({
+export const PaceGaugeEmblem3D = memo(function PaceGaugeEmblem3D({
   size = 56,
   status = 'on-track',
   usedPct = 0,
   elapsedPct = 50,
   animate = true,
+  stage = false,
 }: EmblemProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const c = useColors();
+  const focused = useIsFocused();
   const reduced = useReducedMotion();
-  const sway = useSharedValue(0);
-  const float = useSharedValue(0);
+  const phase = useSharedValue(0);
   const pop = useSharedValue(1);
   const prevStatus = useRef(status);
 
-  // Map 0%..100%+ spend onto -110deg..+110deg speedometer sweep
   const targetAngle = -110 + Math.max(0, Math.min(110, usedPct)) * 2;
   const needleAngle = useSharedValue(reduced ? targetAngle : -110);
 
   useEffect(() => {
-    needleAngle.value = reduced
-      ? targetAngle
-      : withSpring(targetAngle, { damping: 13, stiffness: 150 });
+    needleAngle.value = reduced ? targetAngle : withSpring(targetAngle, NEEDLE_SPRING);
     return () => cancelAnimation(needleAngle);
   }, [needleAngle, reduced, targetAngle]);
 
@@ -97,47 +132,38 @@ export function PaceGaugeEmblem3D({
     if (prevStatus.current !== status) {
       prevStatus.current = status;
       if (!reduced) {
-        pop.value = 0.86;
-        pop.value = withSpring(1, { damping: 12, stiffness: 260 });
+        pop.value = 0.92;
+        pop.value = withSpring(1, SNAPPY_SPRING);
       }
     }
   }, [pop, reduced, status]);
 
   useEffect(() => {
-    if (reduced || !animate) {
-      sway.value = 0;
-      float.value = 0;
+    if (reduced || !animate || !focused) {
+      cancelAnimation(phase);
+      phase.value = 0;
       return;
     }
-    sway.value = withRepeat(
+    phase.value = withRepeat(
       withSequence(
-        withTiming(10, { duration: 1900, easing: Easing.inOut(Easing.quad) }),
-        withTiming(-10, { duration: 1900, easing: Easing.inOut(Easing.quad) }),
-      ),
-      -1,
-      true,
-    );
-    float.value = withRepeat(
-      withSequence(
-        withTiming(-2.5, { duration: 1600, easing: Easing.inOut(Easing.quad) }),
-        withTiming(2, { duration: 1600, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-1, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
       ),
       -1,
       true,
     );
     return () => {
-      cancelAnimation(sway);
-      cancelAnimation(float);
+      cancelAnimation(phase);
       cancelAnimation(pop);
     };
-  }, [animate, float, pop, reduced, sway]);
+  }, [animate, focused, phase, pop, reduced]);
 
   const emblemStyle = useAnimatedStyle(() => ({
     transform: [
-      { perspective: 560 },
-      { translateY: float.value },
-      { rotateY: sway.value + 'deg' },
-      { rotateX: '8deg' },
+      { perspective: 640 },
+      { translateY: phase.value * (stage ? -3.5 : -2) },
+      { rotateY: phase.value * (stage ? 7 : 8) + 'deg' },
+      { rotateX: stage ? '9deg' : '7deg' },
       { scale: pop.value },
     ],
   }));
@@ -146,11 +172,17 @@ export function PaceGaugeEmblem3D({
     transform: [{ rotate: needleAngle.value + 'deg' }],
   }));
 
+  const shadowStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: interpolate(phase.value, [-1, 1], [1.05, 0.88]) }],
+    opacity: interpolate(phase.value, [-1, 1], [0.38, 0.2]),
+  }));
+
   const isHot = status === 'critical' || status === 'over';
   const isFast = status === 'fast';
   const accentColor = isHot ? c.coral : isFast ? c.amber : c.champagne;
   const edgeId = `paceEdge_${uid}`;
   const faceId = `paceFace_${uid}`;
+  const glassId = `paceGlass_${uid}`;
 
   const edgeStops: readonly [string, string][] = isHot
     ? [
@@ -179,243 +211,427 @@ export function PaceGaugeEmblem3D({
     ['100%', c.canvas],
   ];
 
-  // Sweep math in 80x80 viewBox centered at (40, 40)
   const outerR = 26;
   const outerC = 2 * Math.PI * outerR;
   const arcSpan = outerC * (220 / 360);
-  const elapsedLen = arcSpan * Math.max(0, Math.min(1, elapsedPct / 100));
+  const elapsedClamped = Math.max(0, Math.min(1, elapsedPct / 100));
+  const elapsedLen = arcSpan * elapsedClamped;
 
   const innerR = 20;
   const innerC = 2 * Math.PI * innerR;
   const innerSpan = innerC * (220 / 360);
   const spentLen = innerSpan * Math.max(0.04, Math.min(1, usedPct / 100));
 
-  const needleLength = Math.round(size * 0.28);
+  const pipDeg = 160 + 220 * elapsedClamped;
+  const pipRad = (pipDeg * Math.PI) / 180;
+  const pipX = 40 + outerR * Math.cos(pipRad);
+  const pipY = 39 + outerR * Math.sin(pipRad);
+
+  const needleLength = Math.round(size * 0.29);
 
   return (
-    <Animated.View
-      style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, emblemStyle]}
-      accessible={false}
-    >
-      <Svg width={size} height={size} viewBox="0 0 80 80">
-        <Defs>
-          <LinearGradient id={edgeId} x1="0%" y1="0%" x2="100%" y2="0%">
-            {edgeStops.map(([offset, color]) => (
-              <Stop key={offset} offset={offset} stopColor={color} />
-            ))}
-          </LinearGradient>
-          <LinearGradient id={faceId} x1="15%" y1="0%" x2="85%" y2="100%">
-            {faceStops.map(([offset, color]) => (
-              <Stop key={offset} offset={offset} stopColor={color} />
-            ))}
-          </LinearGradient>
-        </Defs>
-        {/* 3D extruded bevel depth */}
-        <Circle cx={40} cy={43.5} r={33} fill={`url(#${edgeId})`} />
-        {/* Sculpted metallic bezel */}
-        <Circle
-          cx={40}
-          cy={39}
-          r={33}
-          fill={`url(#${faceId})`}
-          stroke={accentColor}
-          strokeWidth={1.8}
-        />
-        {/* Recessed obsidian dial */}
-        <Circle cx={40} cy={39} r={29} fill={c.canvas} stroke={c.edge} strokeOpacity={0.35} strokeWidth={1} />
-        {/* Specular highlight streak */}
-        <Path
-          d="M54 17L24 58"
-          stroke="#FFF2BE"
-          strokeOpacity={0.22}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-        {/* Outer track + calendar-elapsed arc */}
-        <Circle
-          cx={40}
-          cy={39}
-          r={outerR}
-          fill="none"
-          stroke={c.edge}
-          strokeOpacity={0.3}
-          strokeWidth={2.5}
-          strokeLinecap="round"
-          strokeDasharray={`${arcSpan} ${outerC}`}
-          transform="rotate(160 40 39)"
-        />
-        <Circle
-          cx={40}
-          cy={39}
-          r={outerR}
-          fill="none"
-          stroke={c.champagne}
-          strokeOpacity={0.85}
-          strokeWidth={2.5}
-          strokeLinecap="round"
-          strokeDasharray={`${elapsedLen} ${outerC}`}
-          transform="rotate(160 40 39)"
-        />
-        {/* Inner spend progress arc */}
-        <Circle
-          cx={40}
-          cy={39}
-          r={innerR}
-          fill="none"
-          stroke={accentColor}
-          strokeWidth={3.5}
-          strokeLinecap="round"
-          strokeDasharray={`${spentLen} ${innerC}`}
-          transform="rotate(160 40 39)"
-        />
-        {/* Engraved ticks */}
-        <Path d="M40 12V16M15 39H19M65 39H61" stroke={c.secondary} strokeWidth={1.5} strokeLinecap="round" />
-      </Svg>
-      {/* Spring-animated 3D needle overlay rotated around dial center */}
+    <View style={{ alignItems: 'center', justifyContent: 'center' }} accessible={false}>
       <Animated.View
-        pointerEvents="none"
+        renderToHardwareTextureAndroid
         style={[
-          {
-            position: 'absolute',
-            width: size,
-            height: size,
-            alignItems: 'center',
-            justifyContent: 'center',
-          },
-          needleStyle,
+          { width: size, height: size, alignItems: 'center', justifyContent: 'center' },
+          emblemStyle,
         ]}
       >
+        <Svg width={size} height={size} viewBox="0 0 80 80">
+          <Defs>
+            <LinearGradient id={edgeId} x1="0%" y1="0%" x2="100%" y2="0%">
+              {edgeStops.map(([offset, color]) => (
+                <Stop key={offset} offset={offset} stopColor={color} />
+              ))}
+            </LinearGradient>
+            <LinearGradient id={faceId} x1="15%" y1="0%" x2="85%" y2="100%">
+              {faceStops.map(([offset, color]) => (
+                <Stop key={offset} offset={offset} stopColor={color} />
+              ))}
+            </LinearGradient>
+            <LinearGradient id={glassId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor="#FFF7D6" stopOpacity="0.34" />
+              <Stop offset="55%" stopColor="#FFF7D6" stopOpacity="0.06" />
+              <Stop offset="100%" stopColor="#FFF7D6" stopOpacity="0" />
+            </LinearGradient>
+          </Defs>
+          {stage && (
+            <>
+              <Rect x={35} y={1.5} width={10} height={5} rx={2} fill={`url(#${edgeId})`} />
+              <Circle
+                cx={40}
+                cy={39}
+                r={37}
+                fill="none"
+                stroke={accentColor}
+                strokeOpacity={0.18}
+                strokeWidth={1}
+                strokeDasharray="3 5"
+              />
+            </>
+          )}
+          <Circle cx={40} cy={43.8} r={33} fill={`url(#${edgeId})`} />
+          <Circle
+            cx={40}
+            cy={39}
+            r={33}
+            fill={`url(#${faceId})`}
+            stroke={accentColor}
+            strokeWidth={stage ? 2.1 : 1.8}
+          />
+          <Circle
+            cx={40}
+            cy={39}
+            r={29}
+            fill={c.canvas}
+            stroke={c.edge}
+            strokeOpacity={0.35}
+            strokeWidth={1}
+          />
+          <Path
+            d="M16 32 A26 26 0 0 1 64 26 L58 34 A20 20 0 0 0 22 36 Z"
+            fill={`url(#${glassId})`}
+          />
+          <Path
+            d="M54 17L24 58"
+            stroke="#FFF2BE"
+            strokeOpacity={0.22}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+          <Circle
+            cx={40}
+            cy={39}
+            r={outerR}
+            fill="none"
+            stroke={c.edge}
+            strokeOpacity={0.3}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeDasharray={`${arcSpan} ${outerC}`}
+            transform="rotate(160 40 39)"
+          />
+          <Circle
+            cx={40}
+            cy={39}
+            r={outerR}
+            fill="none"
+            stroke={c.champagne}
+            strokeOpacity={0.85}
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeDasharray={`${elapsedLen} ${outerC}`}
+            transform="rotate(160 40 39)"
+          />
+          <Circle
+            cx={pipX}
+            cy={pipY}
+            r={stage ? 3.2 : 2.5}
+            fill={c.champagne}
+            stroke={c.canvas}
+            strokeWidth={1}
+          />
+          <Circle
+            cx={40}
+            cy={39}
+            r={innerR}
+            fill="none"
+            stroke={accentColor}
+            strokeWidth={3.8}
+            strokeLinecap="round"
+            strokeDasharray={`${spentLen} ${innerC}`}
+            transform="rotate(160 40 39)"
+          />
+          <Path
+            d="M40 12V16M15 39H19M65 39H61M21 21L24 24M59 21L56 24"
+            stroke={c.secondary}
+            strokeOpacity={0.8}
+            strokeWidth={1.4}
+            strokeLinecap="round"
+          />
+        </Svg>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            {
+              position: 'absolute',
+              width: size,
+              height: size,
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            needleStyle,
+          ]}
+        >
+          <View
+            style={{
+              width: stage ? 4 : 3,
+              height: needleLength,
+              borderRadius: 2,
+              backgroundColor: accentColor,
+              marginBottom: needleLength * 0.72,
+            }}
+          />
+        </Animated.View>
         <View
+          pointerEvents="none"
           style={{
-            width: 3,
-            height: needleLength,
-            borderRadius: 1.5,
+            position: 'absolute',
+            width: Math.max(8, size * 0.16),
+            height: Math.max(8, size * 0.16),
+            borderRadius: 99,
             backgroundColor: accentColor,
-            marginBottom: needleLength * 0.72,
+            borderWidth: 1.5,
+            borderColor: c.canvas,
           }}
         />
       </Animated.View>
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          width: Math.max(8, size * 0.16),
-          height: Math.max(8, size * 0.16),
-          borderRadius: 99,
-          backgroundColor: accentColor,
-          borderWidth: 1.5,
-          borderColor: c.canvas,
-        }}
-      />
-    </Animated.View>
+      {stage && (
+        <View style={{ alignItems: 'center', marginTop: -4 }}>
+          <Animated.View
+            style={[
+              {
+                width: size * 0.58,
+                height: 10,
+                borderRadius: 99,
+                backgroundColor: accentColor,
+              },
+              shadowStyle,
+            ]}
+          />
+          <View
+            style={{
+              width: size * 0.74,
+              height: 4,
+              borderRadius: 99,
+              marginTop: -4,
+              backgroundColor: c.raised,
+              borderWidth: 1,
+              borderColor: c.edge,
+              opacity: 0.65,
+            }}
+          />
+        </View>
+      )}
+    </View>
   );
-}
+});
 
-/** Compact 3D dual-ring chronometer medallion for category cards. */
-export function PaceOrb3D({
-  size = 48,
-  usedPct,
-  elapsedPct,
-  status,
+/**
+ * 3D Brushed Gold Runway Hourglass model with single-clock GPU idle sway
+ * and lightweight falling gold sand particle.
+ */
+export const PaceRunwayHourglass3D = memo(function PaceRunwayHourglass3D({
+  size = 148,
+  status = 'on-track',
+  usedPct = 0,
   animate = true,
 }: {
   size?: number;
-  usedPct: number;
-  elapsedPct: number;
-  status: PaceStatus;
+  status?: PaceStatus;
+  usedPct?: number;
   animate?: boolean;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const c = useColors();
+  const focused = useIsFocused();
   const reduced = useReducedMotion();
-  const pulse = useSharedValue(1);
-  const isHot = status === 'critical' || status === 'over';
+  const phase = useSharedValue(0);
+  const grainFall = useSharedValue(0);
 
   useEffect(() => {
-    if (!isHot || reduced || !animate) {
-      pulse.value = 1;
+    if (reduced || !animate || !focused) {
+      cancelAnimation(phase);
+      cancelAnimation(grainFall);
+      phase.value = 0;
+      grainFall.value = 0;
       return;
     }
-    pulse.value = withRepeat(
+    phase.value = withRepeat(
       withSequence(
-        withTiming(1.06, { duration: 1050, easing: Easing.inOut(Easing.quad) }),
-        withTiming(1, { duration: 1050, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-1, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
       ),
       -1,
       true,
     );
-    return () => cancelAnimation(pulse);
-  }, [animate, isHot, pulse, reduced]);
+    grainFall.value = withRepeat(
+      withTiming(1, { duration: 850, easing: Easing.linear }),
+      -1,
+      false,
+    );
+    return () => {
+      cancelAnimation(phase);
+      cancelAnimation(grainFall);
+    };
+  }, [animate, focused, grainFall, phase, reduced]);
 
-  const wrapStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value }],
+  const modelStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 640 },
+      { translateY: phase.value * -3.5 },
+      { rotateY: phase.value * 6.5 + 'deg' },
+      { rotateX: '8deg' },
+    ],
+  }));
+
+  const grainStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(grainFall.value, [0, 1], [-8, 15]) }],
+    opacity: interpolate(grainFall.value, [0, 0.2, 0.85, 1], [0, 1, 1, 0]),
+  }));
+
+  const shadowStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: interpolate(phase.value, [-1, 1], [1.05, 0.88]) }],
+    opacity: interpolate(phase.value, [-1, 1], [0.38, 0.2]),
   }));
 
   const accent = c[paceTone(status)];
-  const r = 19;
-  const circumference = 2 * Math.PI * r;
-  const dashOffset = circumference * (1 - Math.max(0, Math.min(1, usedPct / 100)));
-  const elapsedAngle = (Math.max(0, Math.min(100, elapsedPct)) / 100) * 360;
-  const ringGradId = `orbGrad_${uid}`;
+  const clampedUsed = Math.max(0, Math.min(100, usedPct));
+  const remainFrac = Math.max(0.06, (100 - clampedUsed) / 100);
+  const spentFrac = Math.max(0.08, clampedUsed / 100);
+
+  const topSandTopY = 48 - remainFrac * 20;
+  const topSandHalfW = Math.max(3, remainFrac * 18);
+  const botSandTopY = 74 - spentFrac * 18;
+
+  const brassId = `hgBrass_${uid}`;
+  const sandId = `hgSand_${uid}`;
+  const glassId = `hgGlass_${uid}`;
 
   return (
-    <Animated.View
-      style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, wrapStyle]}
-      accessible={false}
-    >
-      <Svg width={size} height={size} viewBox="0 0 52 52">
-        <Defs>
-          <LinearGradient id={ringGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor={accent} />
-            <Stop offset="100%" stopColor={c.champagne} />
-          </LinearGradient>
-        </Defs>
-        {/* Extruded bevel */}
-        <Circle cx={26} cy={28} r={23} fill={c.edge} fillOpacity={0.35} />
-        <Circle cx={26} cy={26} r={23} fill={c.raised} stroke={accent} strokeWidth={1.2} />
-        <Circle cx={26} cy={26} r={r} fill="none" stroke={c.canvas} strokeWidth={4.5} />
-        <Circle
-          cx={26}
-          cy={26}
-          r={r}
-          fill="none"
-          stroke={`url(#${ringGradId})`}
-          strokeWidth={4.5}
-          strokeLinecap="round"
-          strokeDasharray={`${circumference} ${circumference}`}
-          strokeDashoffset={dashOffset}
-          transform="rotate(-90 26 26)"
-        />
-        {/* Calendar pace tick notch */}
-        <Path
-          d="M26 3.5V9"
-          stroke={c.champagne}
-          strokeWidth={2}
-          strokeLinecap="round"
-          transform={`rotate(${elapsedAngle} 26 26)`}
-        />
-      </Svg>
-      <Text
+    <View style={{ alignItems: 'center', justifyContent: 'center' }} accessible={false}>
+      <Animated.View
+        renderToHardwareTextureAndroid
         style={[
-          type.tab,
-          type.numeric,
-          {
-            position: 'absolute',
-            color: accent,
-            fontSize: 11,
-            fontWeight: '700',
-          },
+          { width: size, height: size, alignItems: 'center', justifyContent: 'center' },
+          modelStyle,
         ]}
       >
-        {`${usedPct}%`}
-      </Text>
-    </Animated.View>
-  );
-}
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Defs>
+            <LinearGradient id={brassId} x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop offset="0%" stopColor="#7A5418" />
+              <Stop offset="35%" stopColor="#F4DA92" />
+              <Stop offset="70%" stopColor="#9C6F24" />
+              <Stop offset="100%" stopColor="#E8C574" />
+            </LinearGradient>
+            <LinearGradient id={sandId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <Stop offset="0%" stopColor="#FFF0B8" />
+              <Stop offset="55%" stopColor={accent} />
+              <Stop offset="100%" stopColor="#8A5E18" />
+            </LinearGradient>
+            <LinearGradient id={glassId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
+              <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.03" />
+            </LinearGradient>
+          </Defs>
 
-/** 3D floating Brushed Gold chronometer model for empty or all-clear states. */
-export function PaceEmptyChrono3D({
-  size = 88,
+          <Rect x={23} y={16} width={4} height={68} rx={2} fill={`url(#${brassId})`} />
+          <Rect x={73} y={16} width={4} height={68} rx={2} fill={`url(#${brassId})`} />
+
+          <Path
+            d="M30 20 H70 C70 36 55 44 52 50 C55 56 70 64 70 80 H30 C30 64 45 56 48 50 C45 44 30 36 30 20 Z"
+            fill={c.canvas}
+            stroke={c.edge}
+            strokeOpacity={0.55}
+            strokeWidth={1.6}
+          />
+          <Path
+            d="M32 22 H68 C67 35 54 43 51 49 C54 55 67 63 68 78 H32 C33 63 46 55 49 49 C46 43 33 35 32 22 Z"
+            fill={`url(#${glassId})`}
+          />
+
+          {clampedUsed < 100 && (
+            <Polygon
+              points={`${50 - topSandHalfW},${topSandTopY} ${50 + topSandHalfW},${topSandTopY} 50,49`}
+              fill={`url(#${sandId})`}
+            />
+          )}
+
+          {clampedUsed < 100 && (
+            <Path
+              d="M50 49 V72"
+              stroke={accent}
+              strokeOpacity={0.65}
+              strokeWidth={1.5}
+              strokeDasharray="2 3"
+            />
+          )}
+
+          <Path d={`M33 78 Q50 ${botSandTopY - 4} 67 78 Z`} fill={`url(#${sandId})`} />
+
+          <Path
+            d="M35 25 C35 33 41 39 45 44"
+            stroke="#FFF4CC"
+            strokeOpacity={0.4}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Path
+            d="M35 75 C35 67 41 61 45 56"
+            stroke="#FFF4CC"
+            strokeOpacity={0.3}
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            fill="none"
+          />
+
+          <Rect x={19} y={13} width={62} height={7} rx={3.5} fill={`url(#${brassId})`} />
+          <Ellipse cx={50} cy={13.5} rx={30} ry={2.2} fill="#FFF2BE" fillOpacity={0.4} />
+          <Rect x={19} y={80} width={62} height={8} rx={3.5} fill={`url(#${brassId})`} />
+          <Rect x={22} y={86} width={56} height={3} rx={1.5} fill="#5C3D10" fillOpacity={0.7} />
+        </Svg>
+
+        {clampedUsed < 100 && !reduced && animate && focused && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              {
+                position: 'absolute',
+                width: 4,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: accent,
+              },
+              grainStyle,
+            ]}
+          />
+        )}
+      </Animated.View>
+      <View style={{ alignItems: 'center', marginTop: -4 }}>
+        <Animated.View
+          style={[
+            {
+              width: size * 0.56,
+              height: 10,
+              borderRadius: 99,
+              backgroundColor: accent,
+            },
+            shadowStyle,
+          ]}
+        />
+        <View
+          style={{
+            width: size * 0.72,
+            height: 4,
+            borderRadius: 99,
+            marginTop: -4,
+            backgroundColor: c.raised,
+            borderWidth: 1,
+            borderColor: c.edge,
+            opacity: 0.65,
+          }}
+        />
+      </View>
+    </View>
+  );
+});
+
+/** 3D floating Brushed Gold chronometer model for empty states. */
+export const PaceEmptyChrono3D = memo(function PaceEmptyChrono3D({
+  size = 96,
   celebrate = false,
 }: {
   size?: number;
@@ -423,43 +639,32 @@ export function PaceEmptyChrono3D({
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const c = useColors();
+  const focused = useIsFocused();
   const reduced = useReducedMotion();
-  const float = useSharedValue(0);
-  const sway = useSharedValue(0);
+  const phase = useSharedValue(0);
 
   useEffect(() => {
-    if (reduced) {
-      float.value = 0;
-      sway.value = 0;
+    if (reduced || !focused) {
+      cancelAnimation(phase);
+      phase.value = 0;
       return;
     }
-    float.value = withRepeat(
+    phase.value = withRepeat(
       withSequence(
-        withTiming(-5, { duration: 1700, easing: Easing.inOut(Easing.quad) }),
-        withTiming(3, { duration: 1700, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-1, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
       ),
       -1,
       true,
     );
-    sway.value = withRepeat(
-      withSequence(
-        withTiming(10, { duration: 2200, easing: Easing.inOut(Easing.quad) }),
-        withTiming(-10, { duration: 2200, easing: Easing.inOut(Easing.quad) }),
-      ),
-      -1,
-      true,
-    );
-    return () => {
-      cancelAnimation(float);
-      cancelAnimation(sway);
-    };
-  }, [float, reduced, sway]);
+    return () => cancelAnimation(phase);
+  }, [focused, phase, reduced]);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [
       { perspective: 600 },
-      { translateY: float.value },
-      { rotateY: sway.value + 'deg' },
+      { translateY: phase.value * -4 },
+      { rotateY: phase.value * 8 + 'deg' },
       { rotateX: '6deg' },
     ],
   }));
@@ -469,6 +674,7 @@ export function PaceEmptyChrono3D({
 
   return (
     <Animated.View
+      renderToHardwareTextureAndroid
       style={[{ width: size, height: size, alignSelf: 'center' }, animStyle]}
       accessible={false}
     >
@@ -485,14 +691,17 @@ export function PaceEmptyChrono3D({
             <Stop offset="100%" stopColor={c.canvas} />
           </LinearGradient>
         </Defs>
-        {/* Pocket-watch crown */}
         <Rect x={42} y={8} width={12} height={8} rx={3} fill={`url(#${rimId})`} />
         <Circle cx={48} cy={8} r={5} fill="none" stroke={`url(#${rimId})`} strokeWidth={2.5} />
-        {/* Extruded bevel */}
         <Circle cx={48} cy={55} r={34} fill="#7C5114" />
-        {/* Main sculpted chrono housing */}
-        <Circle cx={48} cy={51} r={34} fill={`url(#${faceId})`} stroke={`url(#${rimId})`} strokeWidth={2.5} />
-        {/* Orbiting dashed dial */}
+        <Circle
+          cx={48}
+          cy={51}
+          r={34}
+          fill={`url(#${faceId})`}
+          stroke={`url(#${rimId})`}
+          strokeWidth={2.5}
+        />
         <Circle
           cx={48}
           cy={51}
@@ -503,8 +712,13 @@ export function PaceEmptyChrono3D({
           strokeDasharray="4 4"
           strokeWidth={1.6}
         />
-        {/* Specular reflection */}
-        <Path d="M64 27L31 74" stroke="#FFF2BE" strokeOpacity={0.22} strokeWidth={2.5} strokeLinecap="round" />
+        <Path
+          d="M64 27L31 74"
+          stroke="#FFF2BE"
+          strokeOpacity={0.22}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+        />
         {celebrate ? (
           <Path
             d="M36 52L44 60L61 42"
@@ -524,72 +738,63 @@ export function PaceEmptyChrono3D({
       </Svg>
     </Animated.View>
   );
-}
+});
 
-/** Progress track showing budget spent vs a champagne Today diamond marker at elapsedPct%. */
-export function PaceBar({
+/**
+ * 100% GPU-compositor progress bar (scaleX transform, zero per-frame layout passes)
+ * showing budget spent vs a champagne Today diamond marker.
+ */
+export const PaceBar = memo(function PaceBar({
   item,
   clock,
   showLegend = false,
+  overrideUsedPct,
+  overrideStatus,
+  animate = true,
 }: {
   item: PaceItem;
   clock: MonthClock;
   showLegend?: boolean;
+  overrideUsedPct?: number;
+  overrideStatus?: PaceStatus;
+  animate?: boolean;
 }) {
   const c = useColors();
   const reduced = useReducedMotion();
-  const fillTarget = Math.max(0, Math.min(1, item.usedRatio));
-  const fillProgress = useSharedValue(reduced ? fillTarget : 0);
-  const markerPulse = useSharedValue(1);
-  const isAhead = clock.kind === 'current' && item.usedPct > clock.elapsedPct;
+  const effectivePct = overrideUsedPct ?? item.usedPct;
+  const effectiveStatus = overrideStatus ?? item.status;
+  const fillTarget = Math.max(0, Math.min(1, effectivePct / 100));
+  const fillProgress = useSharedValue(reduced || !animate ? fillTarget : 0);
 
   useEffect(() => {
-    fillProgress.value = reduced ? fillTarget : withTiming(fillTarget, { duration: 420 });
+    fillProgress.value =
+      reduced || !animate ? fillTarget : withSpring(fillTarget, SNAPPY_SPRING);
     return () => cancelAnimation(fillProgress);
-  }, [fillProgress, fillTarget, reduced]);
+  }, [animate, fillProgress, fillTarget, reduced]);
 
-  useEffect(() => {
-    if (!isAhead || reduced) {
-      markerPulse.value = 1;
-      return;
-    }
-    markerPulse.value = withRepeat(
-      withSequence(
-        withTiming(1.18, { duration: 900, easing: Easing.inOut(Easing.quad) }),
-        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }),
-      ),
-      -1,
-      true,
-    );
-    return () => cancelAnimation(markerPulse);
-  }, [isAhead, markerPulse, reduced]);
-
+  // GPU-only transform (no per-frame Yoga layout recalculation)
   const fillStyle = useAnimatedStyle(() => ({
-    width: (fillProgress.value * 100 + '%') as `${number}%`,
-  }));
-
-  const pinStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: '45deg' }, { scale: markerPulse.value }],
+    transform: [{ scaleX: fillProgress.value }],
   }));
 
   const fillColor =
-    item.status === 'over' || item.status === 'critical'
+    effectiveStatus === 'over' || effectiveStatus === 'critical'
       ? c.coral
-      : item.status === 'fast'
+      : effectiveStatus === 'fast'
         ? c.amber
-        : c.secondary;
+        : c.champagne;
 
   const markerLeft = `${Math.max(3, Math.min(97, clock.elapsedPct))}%` as `${number}%`;
 
   return (
     <View
       accessible
-      accessibilityLabel={`${item.name}: ${item.usedPct}% used, month ${clock.elapsedPct}% elapsed, ${item.statusLabel}`}
-      style={{ gap: 6 }}
+      accessibilityLabel={`${item.name}: ${effectivePct}% used, month ${clock.elapsedPct}% elapsed, ${item.statusLabel}`}
+      style={{ gap: 6, width: '100%' }}
     >
       <View style={styles.barWrap}>
         {clock.kind === 'current' && (
-          <Animated.View
+          <View
             pointerEvents="none"
             style={[
               styles.todayDiamond,
@@ -598,7 +803,6 @@ export function PaceBar({
                 backgroundColor: c.champagne,
                 borderColor: c.canvas,
               },
-              pinStyle,
             ]}
           />
         )}
@@ -611,7 +815,13 @@ export function PaceBar({
             },
           ]}
         >
-          <Animated.View style={[styles.trackFill, { backgroundColor: fillColor }, fillStyle]} />
+          <Animated.View
+            style={[
+              styles.trackFill,
+              { backgroundColor: fillColor, transformOrigin: 'left' },
+              fillStyle,
+            ]}
+          />
           {clock.kind === 'current' && (
             <View
               style={[
@@ -629,10 +839,10 @@ export function PaceBar({
       <Row>
         <Label small>
           {clock.kind === 'current'
-            ? `${item.usedPct}% spent · ${clock.elapsedPct}% month`
-            : `${item.usedPct}% spent`}
+            ? `${effectivePct}% spent · ${clock.elapsedPct}% month`
+            : `${effectivePct}% spent`}
         </Label>
-        <Label small tone={paceTone(item.status)}>
+        <Label small tone={paceTone(effectiveStatus)}>
           {item.statusLabel}
         </Label>
       </Row>
@@ -657,49 +867,181 @@ export function PaceBar({
       )}
     </View>
   );
-}
+});
 
-/** Staggered spring-slide + fade entrance for category pace cards. */
-export function PaceCardTransition({
-  index,
-  children,
-}: PropsWithChildren<{ index: number }>) {
+/** Borderless horizontal target switcher (Monthly + Categories with status dots). */
+export const PaceTargetSwitcher = memo(function PaceTargetSwitcher({
+  items,
+  selectedId,
+  onSelect,
+}: {
+  items: readonly PaceItem[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+}) {
+  const c = useColors();
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.switcherContent}
+    >
+      {items.map((item) => {
+        const active = item.id === selectedId;
+        const dotColor = c[paceTone(item.status)];
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={`Inspect ${item.name} pace`}
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => {});
+              onSelect(item.id);
+            }}
+            style={[
+              styles.switcherPill,
+              {
+                backgroundColor: active ? c.raised : 'transparent',
+                borderColor: active ? dotColor : c.edge,
+                opacity: active ? 1 : 0.78,
+              },
+            ]}
+          >
+            <View style={[styles.switcherDot, { backgroundColor: dotColor }]} />
+            <Text
+              numberOfLines={1}
+              style={[
+                type.tab,
+                {
+                  color: active ? c.ink : c.secondary,
+                  fontWeight: active ? '700' : '600',
+                },
+              ]}
+            >
+              {item.name}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+});
+
+/** 3D tactile beveled metallic keycap button with snappy spring compression & haptic feedback. */
+export const PaceKeycap3D = memo(function PaceKeycap3D({
+  label,
+  active = false,
+  accessibilityLabel,
+  onPress,
+  tone = 'champagne',
+}: {
+  label: string;
+  active?: boolean;
+  accessibilityLabel?: string;
+  onPress: () => void;
+  tone?: keyof typeof palettes.dark;
+}) {
+  const c = useColors();
   const reduced = useReducedMotion();
-  const opacity = useSharedValue(reduced ? 1 : 0);
-  const translateY = useSharedValue(reduced ? 0 : 14);
-  const scale = useSharedValue(reduced ? 1 : 0.97);
+  const pressDepth = useSharedValue(0);
 
-  useEffect(() => {
-    if (reduced) {
-      opacity.value = 1;
-      translateY.value = 0;
-      scale.value = 1;
-      return;
-    }
-    const delay = Math.min(index, 6) * 45;
-    opacity.value = withDelay(delay, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
-    translateY.value = withDelay(delay, withSpring(0, { damping: 17, stiffness: 220 }));
-    scale.value = withDelay(delay, withSpring(1, { damping: 17, stiffness: 220 }));
-    return () => {
-      cancelAnimation(opacity);
-      cancelAnimation(translateY);
-      cancelAnimation(scale);
-    };
-  }, [index, opacity, reduced, scale, translateY]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  const capStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: pressDepth.value }],
   }));
 
-  return <Animated.View style={animStyle}>{children}</Animated.View>;
-}
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPressIn={() => {
+        if (!reduced) pressDepth.value = withSpring(2.5, PRESS_SPRING);
+      }}
+      onPressOut={() => {
+        if (!reduced) pressDepth.value = withSpring(0, PRESS_SPRING);
+      }}
+      onPress={() => {
+        void Haptics.selectionAsync().catch(() => {});
+        onPress();
+      }}
+      style={styles.keycapSlot}
+    >
+      <View
+        pointerEvents="none"
+        style={[
+          styles.keycapBase,
+          {
+            backgroundColor: active ? c[tone] : c.edge,
+            opacity: active ? 0.55 : 0.3,
+          },
+        ]}
+      />
+      <Animated.View
+        style={[
+          styles.keycapTop,
+          {
+            backgroundColor: active ? c.raised : c.metal,
+            borderColor: active ? c[tone] : c.edge,
+          },
+          capStyle,
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[
+            type.tab,
+            {
+              color: active ? c[tone] : c.secondary,
+              fontWeight: active ? '700' : '600',
+            },
+          ]}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+});
 
-/** Smooth spring-fade transition wrapper for filtered section switches. */
+/** Hick's Law 3-keycap What-If pace strip (-₹100/d, Now, +₹100/d). */
+export const PaceWhatIfKeycaps = memo(function PaceWhatIfKeycaps({
+  simDeltaPaise,
+  onAdjust,
+  onReset,
+}: {
+  simDeltaPaise: number;
+  onAdjust: (deltaPaise: number) => void;
+  onReset: () => void;
+}) {
+  return (
+    <View style={styles.keycapRow}>
+      <PaceKeycap3D
+        label="-₹100/d"
+        accessibilityLabel="Simulate spending 100 rupees less per day"
+        onPress={() => onAdjust(-10_000)}
+      />
+      <PaceKeycap3D
+        label={simDeltaPaise === 0 ? 'Now' : 'Reset'}
+        active={simDeltaPaise === 0}
+        accessibilityLabel="Reset pace simulation"
+        onPress={onReset}
+      />
+      <PaceKeycap3D
+        label="+₹100/d"
+        accessibilityLabel="Simulate spending 100 rupees more per day"
+        onPress={() => onAdjust(10_000)}
+      />
+    </View>
+  );
+});
+
+/** Lightweight entrance wrapper (used only on initial mount, never remounted on switch). */
 export function PaceSectionTransition({ children }: PropsWithChildren) {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(reduced ? 1 : 0);
-  const translateY = useSharedValue(reduced ? 0 : 10);
+  const translateY = useSharedValue(reduced ? 0 : 8);
 
   useEffect(() => {
     if (reduced) {
@@ -707,8 +1049,8 @@ export function PaceSectionTransition({ children }: PropsWithChildren) {
       translateY.value = 0;
       return;
     }
-    opacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-    translateY.value = withSpring(0, { damping: 18, stiffness: 240 });
+    opacity.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) });
+    translateY.value = withSpring(0, SNAPPY_SPRING);
     return () => {
       cancelAnimation(opacity);
       cancelAnimation(translateY);
@@ -720,48 +1062,58 @@ export function PaceSectionTransition({ children }: PropsWithChildren) {
     transform: [{ translateY: translateY.value }],
   }));
 
-  return <Animated.View style={[{ gap: 12 }, animStyle]}>{children}</Animated.View>;
+  return <Animated.View style={animStyle}>{children}</Animated.View>;
 }
 
-/** 3D gyroscope-tilting metallic Burn-Rate hero card with live speedometer & coach tip. */
-export function BurnRateHero3D({
-  overall,
+/**
+ * Pure Hick's Law minimalist 3D Burn-Rate stage — stays mounted across target switches
+ * so the Gyroscope, 3D needle, and GPU PaceBar glide smoothly with zero remount jank.
+ */
+export const BurnRateStage3D = memo(function BurnRateStage3D({
+  item,
   clock,
-  fastCount,
-  onTrackCount,
+  model,
+  sim,
+  onFlipModel,
 }: {
-  overall: PaceItem;
+  item: PaceItem;
   clock: MonthClock;
-  fastCount: number;
-  onTrackCount: number;
+  model: StageModel;
+  sim: PaceSimulation | null;
+  onFlipModel: () => void;
 }) {
   const c = useColors();
   const focused = useIsFocused();
   const reduced = useReducedMotion();
-  const { width, fontScale } = useWindowDimensions();
+
   const tiltX = useSharedValue(0);
   const tiltY = useSharedValue(0);
-  const enterOpacity = useSharedValue(reduced ? 1 : 0);
-  const enterY = useSharedValue(reduced ? 0 : 12);
+  const flipDeg = useSharedValue(0);
+  const switchScale = useSharedValue(1);
+  const prevId = useRef(item.id);
 
+  const activeStatus = sim ? sim.status : item.status;
+  const activeUsedPct = sim ? sim.projectedUsedPct : item.usedPct;
+  const tone = paceTone(activeStatus);
+
+  // Subtle GPU-only micro-pulse when switching targets (no unmount/remount)
   useEffect(() => {
-    if (reduced) {
-      enterOpacity.value = 1;
-      enterY.value = 0;
-      return;
+    if (prevId.current !== item.id) {
+      prevId.current = item.id;
+      if (!reduced) {
+        switchScale.value = 0.97;
+        switchScale.value = withSpring(1, SNAPPY_SPRING);
+      }
     }
-    enterOpacity.value = withTiming(1, { duration: 260, easing: Easing.out(Easing.cubic) });
-    enterY.value = withSpring(0, { damping: 18, stiffness: 220 });
-    return () => {
-      cancelAnimation(enterOpacity);
-      cancelAnimation(enterY);
-    };
-  }, [enterOpacity, enterY, reduced]);
+  }, [item.id, reduced, switchScale]);
 
+  // Throttled 20Hz Gyroscope with deadband filter to keep JS bridge quiet
   useEffect(() => {
     if (!focused || reduced) return;
     let live = true;
     let sub: ReturnType<typeof Gyroscope.addListener> | undefined;
+    let lastX = 0;
+    let lastY = 0;
     const stop = () => {
       sub?.remove();
       sub = undefined;
@@ -778,12 +1130,15 @@ export function BurnRateHero3D({
         ) {
           return;
         }
-        Gyroscope.setUpdateInterval(32);
-        const clampTilt = (v: number) =>
-          withSpring(Math.min(4, Math.max(-4, v * 5)), { overshootClamping: true });
+        Gyroscope.setUpdateInterval(50);
         sub = Gyroscope.addListener((event) => {
-          tiltX.value = clampTilt(event.x);
-          tiltY.value = clampTilt(event.y);
+          const nx = Math.min(4, Math.max(-4, event.x * 4.2));
+          const ny = Math.min(4, Math.max(-4, event.y * 4.2));
+          if (Math.abs(nx - lastX) < 0.08 && Math.abs(ny - lastY) < 0.08) return;
+          lastX = nx;
+          lastY = ny;
+          tiltX.value = withSpring(nx, { damping: 20, stiffness: 180, overshootClamping: true });
+          tiltY.value = withSpring(ny, { damping: 20, stiffness: 180, overshootClamping: true });
         });
       } catch {
         stop();
@@ -801,34 +1156,68 @@ export function BurnRateHero3D({
     };
   }, [focused, reduced, tiltX, tiltY]);
 
-  const wrapStyle = useAnimatedStyle(() => ({
-    opacity: enterOpacity.value,
-    transform: [{ translateY: enterY.value }],
-  }));
+  const handleFlip = () => {
+    void Haptics.selectionAsync().catch(() => {});
+    onFlipModel();
+    if (!reduced) {
+      // Enter cleanly from -72deg -> 0deg so the newly flipped 3D model swings smoothly into view
+      flipDeg.value = -72;
+      flipDeg.value = withSpring(0, SNAPPY_SPRING);
+    }
+  };
 
   const frameStyle = useAnimatedStyle(() => ({
     transform: [
-      { perspective: 800 },
+      { perspective: 850 },
       { rotateX: tiltX.value + 'deg' },
       { rotateY: tiltY.value + 'deg' },
     ],
   }));
 
   const glintStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tiltY.value * 22 }],
+    transform: [{ translateX: tiltY.value * 24 }],
   }));
 
-  const stacked = width / fontScale < 340;
-  const tone = paceTone(overall.status);
-  const paceMultiplier =
-    clock.kind === 'current' && Number.isFinite(overall.paceRatio) && overall.paceRatio > 0
-      ? `${overall.paceRatio.toFixed(2)}× pace`
-      : null;
+  const modelFlipStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 900 },
+      { rotateY: flipDeg.value + 'deg' },
+      { scale: switchScale.value },
+    ],
+  }));
+
+  const eyebrow =
+    clock.kind === 'current'
+      ? `${item.name.toUpperCase()} · DAY ${clock.dayOfMonth} OF ${clock.daysInMonth}`
+      : `${item.name.toUpperCase()} PACE`;
+
+  const heroValue = sim
+    ? sim.targetDailyPaise
+    : clock.kind === 'current'
+      ? item.status === 'over'
+        ? item.spentPaise - item.limitPaise
+        : item.safeDailyPaise
+      : Math.max(0, item.limitPaise - item.spentPaise);
+
+  const heroCaption = sim
+    ? 'Simulated daily spend'
+    : clock.kind === 'current'
+      ? item.status === 'over'
+        ? 'Over limit'
+        : 'Safe to spend / day'
+      : clock.kind === 'past'
+        ? item.spentPaise <= item.limitPaise
+          ? 'Saved under budget'
+          : 'Finished over budget'
+        : 'Monthly budget ready';
+
+  const runwayText = formatRunwayLabel(item, clock);
 
   return (
-    <Animated.View style={[styles.cardWrap, wrapStyle]}>
+    <View style={styles.stageCard}>
       <Animated.View
         pointerEvents="none"
+        renderToHardwareTextureAndroid
         style={[
           styles.metallicFrame,
           {
@@ -839,231 +1228,78 @@ export function BurnRateHero3D({
         ]}
       >
         <Animated.View style={[styles.topGlint, { backgroundColor: c[tone] }, glintStyle]} />
-        <View style={styles.grainWrap}>
-          {Array.from({ length: 14 }, (_, i) => (
-            <View key={i} style={[styles.grainLine, { backgroundColor: c.edge }]} />
-          ))}
-        </View>
+        <View style={[styles.sheenBand, { backgroundColor: c.edge }]} />
       </Animated.View>
 
-      <Row>
-        <View style={styles.headerLeft}>
-          <Row>
-            <Label small>Monthly burn pace</Label>
-            {paceMultiplier && (
-              <View
-                style={[
-                  styles.badge,
-                  { backgroundColor: c.raised, borderColor: c[tone] },
-                ]}
-              >
-                <Text style={[type.tab, type.numeric, { color: c[tone] }]}>
-                  {paceMultiplier}
-                </Text>
-              </View>
-            )}
-          </Row>
-          <Text style={[type.section, { color: c[tone] }]}>{overall.statusLabel}</Text>
-          <Label>{overall.headline}</Label>
-        </View>
-        <PaceGaugeEmblem3D
-          size={62}
-          status={overall.status}
-          usedPct={overall.usedPct}
-          elapsedPct={clock.elapsedPct}
-          animate
-        />
-      </Row>
+      {/* 1. Minimal uppercase eyebrow */}
+      <Text style={[type.tab, styles.eyebrow, { color: c.secondary }]}>{eyebrow}</Text>
 
-      <PaceBar item={overall} clock={clock} showLegend />
-
-      <View
-        style={[
-          styles.coachBanner,
-          { backgroundColor: c.raised, borderColor: c.edge },
-        ]}
+      {/* 2. Centered 3D model on pedestal (tap to flip Speedometer <-> Hourglass) */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          model === 'gauge' ? 'Flip to 3D runway hourglass' : 'Flip to 3D pace speedometer'
+        }
+        onPress={handleFlip}
+        style={styles.modelStage}
       >
-        <Label small tone={tone}>
-          {coachTip(overall, clock)}
-        </Label>
-      </View>
-
-      <View
-        style={{
-          gap: 12,
-          paddingTop: 6,
-          borderTopWidth: 1,
-          borderTopColor: c.raised,
-          flexDirection: stacked ? 'column' : 'row',
-        }}
-      >
-        <View style={{ flexGrow: 1, flexBasis: stacked ? 'auto' : 0, gap: 4 }}>
-          <Label small>Daily burn</Label>
-          <Amount value={overall.dailyBurnPaise} />
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: stacked ? 'auto' : 0, gap: 4 }}>
-          <Label small>Ideal pace</Label>
-          <Amount value={overall.idealDailyPaise} />
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: stacked ? 'auto' : 0, gap: 4 }}>
-          <Label small>Projected</Label>
-          <Amount value={overall.projectedMonthEndPaise} />
-        </View>
-      </View>
-
-      <Row>
-        <Label small>
-          {fastCount > 0
-            ? `${fastCount} ${fastCount === 1 ? 'category' : 'categories'} ahead of pace`
-            : 'All budgeted categories on pace'}
-        </Label>
-        <Label small>{`${onTrackCount} on pace`}</Label>
-      </Row>
-
-      {overall.projectedOverrunPaise > 0 && clock.kind === 'current' && (
-        <Label small tone={tone}>
-          {`At current pace, projected ${money(overall.projectedOverrunPaise)} over monthly budget`}
-        </Label>
-      )}
-    </Animated.View>
-  );
-}
-
-/** Interactive category pace card with 3D orb, expandable forecast coach, and 1-tap limit adjustment. */
-export const PaceCategoryCard = memo(function PaceCategoryCard({
-  item,
-  clock,
-  index,
-  onAdjustLimit,
-}: {
-  item: PaceItem;
-  clock: MonthClock;
-  index: number;
-  onAdjustLimit: (categoryId: string) => void;
-}) {
-  const c = useColors();
-  const reduced = useReducedMotion();
-  const tone = paceTone(item.status);
-  const [expanded, setExpanded] = useState(
-    item.status === 'critical' || item.status === 'over',
-  );
-  const drawerOpacity = useSharedValue(expanded ? 1 : 0);
-  const drawerY = useSharedValue(expanded ? 0 : -6);
-
-  useEffect(() => {
-    if (!expanded) {
-      drawerOpacity.value = 0;
-      drawerY.value = -6;
-      return;
-    }
-    if (reduced) {
-      drawerOpacity.value = 1;
-      drawerY.value = 0;
-      return;
-    }
-    drawerOpacity.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
-    drawerY.value = withSpring(0, { damping: 18, stiffness: 240 });
-    return () => {
-      cancelAnimation(drawerOpacity);
-      cancelAnimation(drawerY);
-    };
-  }, [drawerOpacity, drawerY, expanded, reduced]);
-
-  const drawerStyle = useAnimatedStyle(() => ({
-    opacity: drawerOpacity.value,
-    transform: [{ translateY: drawerY.value }],
-  }));
-
-  const toggleDetails = () => {
-    setExpanded((prev) => !prev);
-  };
-
-  return (
-    <PaceCardTransition index={index}>
-      <AppCard>
-        <Row>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-            <PaceOrb3D
-              size={46}
-              usedPct={item.usedPct}
+        <Animated.View style={modelFlipStyle}>
+          {model === 'gauge' ? (
+            <PaceGaugeEmblem3D
+              size={148}
+              status={activeStatus}
+              usedPct={activeUsedPct}
               elapsedPct={clock.elapsedPct}
-              status={item.status}
+              animate
+              stage
             />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Label heading>{item.name}</Label>
-              <Label small tone={tone}>
-                {item.statusLabel}
-              </Label>
-            </View>
-          </View>
-          <AppButton
-            label={expanded ? 'Hide' : 'Details'}
-            hintLabel={
-              expanded ? `Hide pace details for ${item.name}` : `Show pace details for ${item.name}`
-            }
-            onPress={toggleDetails}
-          />
-        </Row>
+          ) : (
+            <PaceRunwayHourglass3D
+              size={148}
+              status={activeStatus}
+              usedPct={activeUsedPct}
+              animate
+            />
+          )}
+        </Animated.View>
+        <Text style={[type.tab, { color: c.secondary, opacity: 0.72 }]}>
+          {model === 'gauge' ? 'Tap model · Hourglass' : 'Tap model · Gauge'}
+        </Text>
+      </Pressable>
 
-        <Label small>{item.headline}</Label>
+      {/* 3. Single Hero Metric + Quiet Runway Pill */}
+      <View style={styles.heroCenter}>
+        <Text style={[type.hint, { color: c.secondary, textAlign: 'center' }]}>{heroCaption}</Text>
+        <Amount value={heroValue} hero align="center" />
+        <View style={[styles.runwayPill, { backgroundColor: c.raised, borderColor: c[tone] }]}>
+          <Text style={[type.tab, { color: c[tone] }]}>
+            {`${item.statusLabel} · ${runwayText}`}
+          </Text>
+        </View>
+      </View>
 
-        <PaceBar item={item} clock={clock} />
+      {/* 4. One Plain-English Takeaway Line */}
+      <Text style={[type.hint, { color: c.secondary, textAlign: 'center', paddingHorizontal: 8 }]}>
+        {paceCoachLine(item, clock, sim)}
+      </Text>
 
-        <Row>
-          <View style={{ gap: 2 }}>
-            <Label small>Spent / Limit</Label>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Amount value={item.spentPaise} />
-              <Label small>of</Label>
-              <Amount value={item.limitPaise} />
-            </View>
-          </View>
-          <AppButton
-            label="Adjust limit"
-            hintLabel={`Adjust budget limit for ${item.name}`}
-            onPress={() => onAdjustLimit(item.id)}
-          />
-        </Row>
-
-        {expanded && (
-          <Animated.View
-            style={[
-              styles.coachBanner,
-              { backgroundColor: c.raised, borderColor: c.edge, gap: 8 },
-              drawerStyle,
-            ]}
-          >
-            <Row>
-              <Label small>{`Burn ${money(item.dailyBurnPaise)}/day`}</Label>
-              <Label small>{`Ideal ${money(item.idealDailyPaise)}/day`}</Label>
-              <Label small>{`Safe ${money(item.safeDailyPaise)}/day`}</Label>
-            </Row>
-            <Label small tone={tone}>
-              {coachTip(item, clock)}
-            </Label>
-            {item.status !== 'on-track' && clock.kind === 'current' && (
-              <Label small tone={tone}>
-                {item.status === 'over'
-                  ? `Over limit by ${money(item.spentPaise - item.limitPaise)}`
-                  : item.projectedDaysUntilEmpty !== null &&
-                      item.projectedDaysUntilEmpty < clock.daysRemaining
-                    ? `Runs out in ${item.projectedDaysUntilEmpty} ${item.projectedDaysUntilEmpty === 1 ? 'day' : 'days'} at current pace`
-                    : item.projectedOverrunPaise > 0
-                      ? `Projected ${money(item.projectedOverrunPaise)} over limit`
-                      : `Burning ${item.deltaPct}% ahead of month`}
-              </Label>
-            )}
-          </Animated.View>
-        )}
-      </AppCard>
-    </PaceCardTransition>
+      {/* Hairline GPU PaceBar */}
+      <PaceBar
+        item={item}
+        clock={clock}
+        overrideUsedPct={sim ? sim.projectedUsedPct : undefined}
+        overrideStatus={sim ? sim.status : undefined}
+      />
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
-  cardWrap: {
-    padding: space.gutter,
-    gap: 12,
+  stageCard: {
+    paddingVertical: 22,
+    paddingHorizontal: space.gutter,
+    alignItems: 'center',
+    gap: 16,
   },
   metallicFrame: {
     position: 'absolute',
@@ -1078,27 +1314,54 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     opacity: 0.75,
   },
-  grainWrap: {
+  sheenBand: {
     position: 'absolute',
-    right: -24,
-    top: 0,
-    transform: [{ rotate: '-32deg' }],
+    right: -36,
+    top: -12,
+    width: 140,
+    height: 220,
+    opacity: 0.05,
+    transform: [{ rotate: '-28deg' }],
   },
-  grainLine: {
-    width: 190,
-    height: 1,
-    marginTop: 6,
-    opacity: 0.14,
+  eyebrow: {
+    letterSpacing: 1.2,
+    textAlign: 'center',
   },
-  headerLeft: {
-    flex: 1,
-    gap: 4,
+  modelStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 168,
+    minWidth: 168,
   },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+  heroCenter: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  runwayPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 99,
     borderWidth: 1,
+    marginTop: 2,
+  },
+  switcherContent: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  switcherPill: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 99,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  switcherDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   barWrap: {
     position: 'relative',
@@ -1111,16 +1374,18 @@ const styles = StyleSheet.create({
     height: 8,
     marginLeft: -4,
     borderWidth: 1,
+    transform: [{ rotate: '45deg' }],
     zIndex: 2,
   },
   track: {
     position: 'relative',
-    height: 12,
-    borderRadius: 6,
+    height: 10,
+    borderRadius: 5,
     borderWidth: 1,
     overflow: 'hidden',
   },
   trackFill: {
+    width: '100%',
     height: '100%',
   },
   paceMarker: {
@@ -1142,10 +1407,30 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
   },
-  coachBanner: {
-    padding: 12,
+  keycapRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  keycapSlot: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  keycapBase: {
+    position: 'absolute',
+    left: 1,
+    right: 1,
+    bottom: 2,
+    height: 12,
+    borderRadius: radius.control,
+  },
+  keycapTop: {
+    minHeight: 42,
+    paddingHorizontal: 8,
     borderRadius: radius.control,
     borderWidth: 1,
-    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
 });

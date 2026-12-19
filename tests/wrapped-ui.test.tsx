@@ -1,4 +1,4 @@
-import { AppState } from 'react-native';
+import { AppState, Share } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import * as Reanimated from 'react-native-reanimated';
@@ -332,5 +332,41 @@ describe('Money Wrapped UI', () => {
       expect(screen.getByText('Monthly Wrapped')).toBeTruthy();
       expect(screen.getByLabelText('Open Monthly Money Wrapped recap')).toBeTruthy();
     });
+  });
+
+  it('keeps cards 1–3 clutter-free, supports 3D spin tap, and reveals Share recap on Card 4', async () => {
+    const shareSpy = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: Share.sharedAction } as never);
+
+    await renderRouter('app', { initialUrl: '/money-wrapped?period=2026-11' });
+
+    await waitFor(() => {
+      expect(screen.getByText('TOP CATEGORY')).toBeTruthy();
+    });
+
+    // Hick's Law: Share is hidden until the user finishes the recap on Card 4
+    expect(screen.queryByLabelText('Share monthly wrapped recap')).toBeNull();
+
+    const spinButtons = screen.getAllByLabelText('Spin 3D model');
+    await fireEvent.press(spinButtons[0]);
+    expect(mockSelection).toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByLabelText('Card 4: Biggest Single Expense'));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Share monthly wrapped recap')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByLabelText('Share monthly wrapped recap'));
+    await waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Nov 2026 Money Wrapped',
+          message: expect.stringContaining('MyMoneyZ · Nov 2026 Wrapped'),
+        }),
+      );
+      expect(screen.getByText('Recap ready to share.')).toBeTruthy();
+    });
+    shareSpy.mockRestore();
   });
 });
