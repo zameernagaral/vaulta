@@ -1,3 +1,4 @@
+import type { Data } from './model';
 import { isAccountProtected } from './spendable';
 import type { Summary } from './summary';
 
