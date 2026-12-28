@@ -20,6 +20,7 @@
       "./plugins/withAndroidShareText",
       "./plugins/withAndroidFlagSecure",
       "./plugins/withAndroidWidget",
+      "./plugins/withAndroidAutoCapture",
       [
         "expo-splash-screen",
         {

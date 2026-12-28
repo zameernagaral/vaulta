@@ -31,6 +31,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SEARCH_PRESETS, type SearchPresetId } from '../services/search';
 import { displayMoney, useDiscreet } from '../services/discreet';
+import { getAutoCaptureState, subscribeAutoCaptureState } from '../services/autoCapture';
 import { extractTags } from '../services/tags';
 import { useLedger } from '../services/navigation';
 import { localDate } from '../services/model';
@@ -328,6 +329,16 @@ const ShortcutTileCard = memo(function ShortcutTileCard({ tile, index }: { tile:
 /** Memoized shortcut rail: big, labelled, tappable tiles with a one-line description each. */
 const WhisperQuickActions = memo(function WhisperQuickActions({ s }: { s: ReturnType<typeof recordsInsights> }) {
   const c = useColors();
+  const ledger = useLedger();
+  const [autoCapturePending, setAutoCapturePending] = useState(
+    () => getAutoCaptureState(ledger.cache.uid).queue.length,
+  );
+  useEffect(() => {
+    setAutoCapturePending(getAutoCaptureState(ledger.cache.uid).queue.length);
+    return subscribeAutoCaptureState(() => {
+      setAutoCapturePending(getAutoCaptureState(ledger.cache.uid).queue.length);
+    });
+  }, [ledger.cache.uid]);
   const tiles: ShortcutTile[] = [];
   if (isFirstOfMonth()) {
     tiles.push({
@@ -341,6 +352,15 @@ const WhisperQuickActions = memo(function WhisperQuickActions({ s }: { s: Return
       key: 'add', title: 'Add entry', sub: 'Log spend or income',
       hint: 'Add a new entry', accent: true,
       icon: <SplitCoin3D size={44} animate={false} />, onPress: () => router.push('/quick-add'),
+    },
+    {
+      key: 'auto-capture',
+      title: 'Auto-capture',
+      sub: autoCapturePending > 0 ? `${autoCapturePending} to review` : 'UPI & bank alerts',
+      hint: 'Configure automatic expense and income capture',
+      accent: autoCapturePending > 0,
+      icon: <UpiPrism3D size={44} active={autoCapturePending > 0} animate={false} />,
+      onPress: () => router.push('/auto-capture'),
     },
     {
       key: 'upi', title: 'Paste UPI', sub: 'Fill from copied text',

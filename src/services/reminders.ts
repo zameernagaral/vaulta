@@ -15,7 +15,8 @@ Notifications.setNotificationHandler({
       screen === 'bills' ||
       screen === 'impulse-vault' ||
       screen === 'quick-add' ||
-      screen === 'money-wrapped';
+      screen === 'money-wrapped' ||
+      screen === 'auto-capture';
     return {
       shouldShowBanner: allow,
       shouldShowList: allow,
@@ -260,4 +261,40 @@ export async function getWrappedReminder(uid: string): Promise<boolean> {
   return (await Notifications.getAllScheduledNotificationsAsync()).some(
     (n) => n.identifier === wrappedReminderKey(uid),
   );
+}
+
+const autoCaptureChannelId = 'vaulta-auto-capture';
+
+/** Sends a quiet instant confirmation notification when Smart Auto-Add logs a transaction. */
+export async function notifyAutoCaptured(
+  uid: string,
+  txId: string,
+  type: 'expense' | 'income',
+  amountPaise: number,
+  merchant: string,
+  categoryName: string | null,
+  sourceApp: string,
+): Promise<void> {
+  try {
+    const permission = await Notifications.getPermissionsAsync();
+    if (!permission.granted) return;
+    await Notifications.setNotificationChannelAsync(autoCaptureChannelId, {
+      name: 'Auto-captured transactions',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+    const rupees = Math.round(amountPaise / 100).toLocaleString('en-IN');
+    const sign = type === 'income' ? '+' : '';
+    const title = `Auto-added ${sign}₹${rupees}${merchant ? ` · ${merchant}` : ''}`;
+    const body = `${categoryName ?? (type === 'income' ? 'Income' : 'Expense')} · ${sourceApp} · Tap to edit or undo`;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        data: { screen: 'auto-capture', uid, txId },
+      },
+      trigger: null,
+    });
+  } catch {
+    // Never block transaction capture if notification delivery fails.
+  }
 }

@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { SettingsGear3D, SettingsRow } from '../src/components/SettingsModels3D';
 import { lockHelp } from '../src/services/deviceSettings';
 import { Choices, Label } from '../src/components/ui';
+import { getAutoCaptureState } from '../src/services/autoCapture';
 import { summarizeCheckin } from '../src/services/checkin';
 import Animated, { FadeInDown, FadeOutUp, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useMemo, useState } from 'react';
@@ -16,6 +17,10 @@ import { router, usePreventRemove } from 'expo-router';
 export default function Settings() {
   const { ledger, signOut, erase, toggleLock, lockEnabled, theme } = useSession();
   const checkin = useMemo(() => (ledger ? summarizeCheckin(ledger.cache) : null), [ledger]);
+  const autoCapture = useMemo(
+    () => (ledger ? getAutoCaptureState(ledger.cache.uid) : null),
+    [ledger],
+  );
   const [deleting, setDeleting] = useState(false);
   const [more, setMore] = useState(false);
   const [password, setPassword] = useState('');
@@ -106,6 +111,19 @@ export default function Settings() {
       />
       <SettingsRow
         index={1}
+        label="Auto-capture"
+        value={
+          autoCapture?.queue.length
+            ? `${autoCapture.queue.length} to review`
+            : autoCapture?.mode === 'review'
+              ? 'Review first'
+              : 'Smart Auto'
+        }
+        disabled={busy}
+        onPress={() => router.push('/auto-capture')}
+      />
+      <SettingsRow
+        index={2}
         label="Daily check-in"
         value={checkin?.enabled ? checkin.formattedTime : undefined}
         right={

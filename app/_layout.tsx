@@ -1,9 +1,16 @@
 import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { router, Stack, usePathname, useRootNavigationState } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Skeleton } from '../src/components/ui';
+import {
+  drainNativeEvents,
+  processIncomingNotifications,
+  subscribeNativeAutoCapture,
+} from '../src/services/autoCapture';
+import { notifyAutoCaptured } from '../src/services/reminders';
 import { useFirebaseSession } from '../src/services/session';
 
 import { ErrorBoundary, ScreenShell } from '../src/components/kit';
@@ -59,9 +66,11 @@ function SessionRoutes() {
           ? '/impulse-vault'
           : data?.screen === 'money-wrapped'
             ? '/money-wrapped'
-            : data?.screen === 'quick-add'
-              ? { pathname: '/quick-add' as const, params: { source: 'checkin' } }
-              : null;
+            : data?.screen === 'auto-capture'
+              ? '/auto-capture'
+              : data?.screen === 'quick-add'
+                ? { pathname: '/quick-add' as const, params: { source: 'checkin' } }
+                : null;
     if (!target) return;
     const timer = setTimeout(() => {
       Notifications.clearLastNotificationResponse();
@@ -85,6 +94,38 @@ function SessionRoutes() {
     handledUrl.current = incomingUrl;
     router.push({ pathname: '/upi-quick-fill', params: { text: snippet } });
   }, [navReady, incomingUrl, pathname, session?.access]);
+  useEffect(() => {
+    if (session?.access !== 'active' || !session.ledger) return;
+    const ledger = session.ledger;
+    const handleEvents = (events: Parameters<typeof processIncomingNotifications>[1]) => {
+      if (!events.length || ledger.stopped || ledger.deleting) return;
+      processIncomingNotifications(ledger, events, (rec) => {
+        void notifyAutoCaptured(
+          ledger.cache.uid,
+          rec.txId,
+          rec.parsed.type,
+          rec.parsed.amountPaise,
+          rec.parsed.merchant,
+          rec.parsed.categoryName,
+          rec.parsed.sourceApp,
+        );
+      });
+    };
+    const drain = () => {
+      void drainNativeEvents().then(handleEvents);
+    };
+    drain();
+    const stopLive = subscribeNativeAutoCapture((event) => {
+      handleEvents([event]);
+    });
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') drain();
+    });
+    return () => {
+      stopLive();
+      appSub.remove();
+    };
+  }, [session?.access, session?.ledger]);
   if (!session)
     return (
       <ScreenShell>
@@ -121,7 +162,7 @@ function SessionStack() {
             contentStyle: { backgroundColor: c.canvas },
           }}
         />
-        {['quick-add', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'export', 'privacy', 'tags', 'sync-inspector', 'rollover', 'trends', 'import', 'account-ledger'].map((name) => (
+        {['quick-add', 'auto-capture', 'app-shortcuts', 'upi-quick-fill', 'cashback-link', 'impulse-vault', 'burn-rate', 'no-spend-heatmap', 'daily-checkin', 'liquid-jars', 'editor', 'search', 'recurring-goals', 'ious', 'settings', 'export', 'privacy', 'tags', 'sync-inspector', 'rollover', 'trends', 'import', 'account-ledger'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}
