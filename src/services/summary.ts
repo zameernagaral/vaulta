@@ -168,7 +168,7 @@ export function recordsInsights(cache: Cache, entry: ReturnType<typeof recordsVi
 export function view(cache: Cache) {
   const insights = recordsInsights(cache, recordsView(cache));
   const { today, period, records, account, resolve, category } = insights;
-  const liquidJars = summarizeLiquidJars(cache.list('goals'), today);
+  const liquidJars = summarizeLiquidJars(cache.list('goals'), today, insights.accounts);
   const prevRecords =
     typeof cache.transactionsFor === 'function' ? cache.transactionsFor(shift(period, -1)) : null;
   const wrapped = summarizeWrapped({

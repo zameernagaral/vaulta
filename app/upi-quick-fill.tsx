@@ -64,20 +64,6 @@ export default function UpiQuickFill() {
     [ledger.cache],
   );
 
-  useEffect(() => {
-    if (initialParam) return;
-    let active = true;
-    void readClipboardText().then((clip) => {
-      if (!active || !clip) return;
-      if (parseUpiSnippet(clip, ledger.cache)) {
-        setSnippet(clip);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [initialParam, ledger.cache]);
-
   const parsed = useMemo(() => {
     if (!snippet.trim()) return null;
     return parseUpiSnippet(snippet, ledger.cache);
@@ -228,8 +214,8 @@ export default function UpiQuickFill() {
     if (!parsed) return;
     Keyboard.dismiss();
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    router.replace({
-      pathname: '/quick-add',
+    const target = {
+      pathname: '/quick-add' as const,
       params: {
         upiType: effectiveType,
         upiAmount: String(parsed.amountPaise / 100),
@@ -237,7 +223,12 @@ export default function UpiQuickFill() {
         upiCategory: effectiveCategoryId,
         upiAccount: effectiveAccountId,
       },
-    });
+    };
+    if (router.canDismiss()) {
+      router.dismissTo(target);
+    } else {
+      router.replace(target);
+    }
   }, [effectiveAccountId, effectiveCategoryId, effectiveType, finalNote, parsed]);
 
   const closeSheet = useCallback(() => {

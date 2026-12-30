@@ -3,6 +3,7 @@ import {
   deleteUser,
   EmailAuthProvider,
   reauthenticateWithCredential,
+  signOut,
 } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import { wipeCloud } from './remote';
@@ -19,5 +20,11 @@ export async function deleteAccountAndData(
   await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
   await wipeCloud(db, uid);
   clearLocal();
-  await deleteUser(user);
+  try {
+    await deleteUser(user);
+  } catch (err) {
+    // Cloud data is already wiped; sign out so next sync cannot silently re-seed a ghost account.
+    await signOut(auth).catch(() => {});
+    throw err;
+  }
 }

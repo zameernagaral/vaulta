@@ -1,5 +1,6 @@
 import { localDate, models, type Data } from './model';
 import { reminderKey } from './reminders';
+import { isBillPaidForPeriod } from './subscriptions';
 
 export type BillUrgency = 'overdue' | 'due_today' | 'due_soon' | 'upcoming' | 'paid';
 
@@ -271,7 +272,8 @@ export function summarizeBills(params: {
     .filter(({ data }) => data.isActive)
     .map(({ id, data }) => {
       const isPaid =
-        data.lastPaidMonth === period || records.some((r) => r.data.recurringId === id);
+        isBillPaidForPeriod(data.lastPaidMonth, period, data.frequency ?? 'monthly') ||
+        records.some((r) => r.data.recurringId === id);
       const hasReminder = scheduledSet.has(reminderKey(uid, id));
       const effectiveDueDay = Math.min(data.dayOfMonth, maxDay);
       const ordinalDay = formatOrdinalDay(data.dayOfMonth);
@@ -344,12 +346,17 @@ export function summarizeBills(params: {
   let dueSoonCount = 0;
 
   for (const item of items) {
-    totalMonthlyPaise += item.amountPaise;
+    if (item.type === 'expense') {
+      totalMonthlyPaise += item.amountPaise;
+      if (item.isPaid) {
+        paidPaise += item.amountPaise;
+      } else {
+        unpaidPaise += item.amountPaise;
+      }
+    }
     if (item.isPaid) {
-      paidPaise += item.amountPaise;
       paidCount += 1;
     } else {
-      unpaidPaise += item.amountPaise;
       unpaidCount += 1;
       if (item.urgency === 'overdue') overdueCount += 1;
       if (item.urgency === 'due_today' || item.urgency === 'due_soon') dueSoonCount += 1;

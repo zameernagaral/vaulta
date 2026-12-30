@@ -1,6 +1,7 @@
 import * as LocalAuth from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { clearReminders } from './reminders';
+import { clearAutoCaptureState } from './autoCapture';
 import { cleanupStaleExports } from './export';
 import NetInfo from '@react-native-community/netinfo';
 import { openDatabaseSync } from 'expo-sqlite';
@@ -97,16 +98,21 @@ export function useFirebaseSession(): ContextType<typeof AccessContext> {
     ledger,
     async signOut() {
       if (!ledger || ledger.deleting) throw Error('Session unavailable');
-      await clearReminders(ledger.cache.uid).catch(() => {});
+      const uid = ledger.cache.uid;
+      await clearReminders(uid).catch(() => {});
+      clearAutoCaptureState(uid);
+      if (!ledger.cache.next()) ledger.cache.clear();
       await firebase().signOut();
     },
     async erase(password: string) {
       if (!ledger?.online || ledger.deleting) throw Error('Reconnect first');
+      const uid = ledger.cache.uid;
       ledger.deleting = true;
       try {
-        await firebase().erase(ledger.cache.uid, password, () => ledger.cache.clear());
-        await SecureStore.deleteItemAsync('vaulta.lock.' + ledger.cache.uid);
-        await clearReminders(ledger.cache.uid).catch(() => {});
+        await firebase().erase(uid, password, () => ledger.cache.clear());
+        await SecureStore.deleteItemAsync('vaulta.lock.' + uid);
+        await clearReminders(uid).catch(() => {});
+        clearAutoCaptureState(uid);
       } catch (e) {
         ledger.deleting = false;
         throw e;

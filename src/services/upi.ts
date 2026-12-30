@@ -263,10 +263,10 @@ function detectProvider(text: string): { provider: UpiProvider; explicit: boolea
 
 function detectDirection(text: string): 'expense' | 'income' {
   const withoutGotPaid = text.replace(/\bgot\s+paid\b/gi, '');
-  const hasOutgoing = /\b(?:debited|paid|sent|spent|withdrawn|deducted|trf\s+to|transferred\s+to)\b/i.test(
+  const hasOutgoing = /\b(?:debited|paid|sent|spent|withdrawn|deducted|charged|trf\s+to|transferred\s+to)\b/i.test(
     withoutGotPaid,
   );
-  const hasExplicitIncome = /\b(?:received|got\s+paid|cashback|refund)\b/i.test(text);
+  const hasExplicitIncome = /\b(?:received|deposited|got\s+paid|cashback|refund)\b/i.test(text);
   const hasStrongIncome = /\b(?:received|got\s+paid)\b/i.test(text) || /^\s*(?:cashback|refund)\b/i.test(text);
   const hasOwnAccountCredited =
     /\b(?:credited\s+to\s+(?:your\s+)?(?:a\/c|acct|account|wallet|bank)|(?:a\/c|acct|account|wallet)\s+[a-z0-9x*]+\s+(?:is\s+|has\s+been\s+)?credited|credited\s+(?:by|with)\s+(?:₹|rs\.?|inr\.?|\d))\b/i.test(
@@ -578,7 +578,7 @@ export function parseUpiSnippet(raw: string, cache: Cache): UpiSuggestion | null
   }
 
   const hasSignal =
-    /\b(?:paid|sent|debited|received|credited|payment|cashback|refund|trf|transferred|gpay|google\s+pay|phonepe|phone\s+pe|paytm|upi|bhim|amazon\s+pay)\b/i.test(
+    /\b(?:paid|sent|debited|deducted|withdrawn|charged|received|credited|deposited|payment|cashback|refund|trf|transferred|gpay|google\s+pay|phonepe|phone\s+pe|paytm|upi|bhim|amazon\s+pay)\b/i.test(
       trimmed,
     );
   if (!hasSignal) return null;

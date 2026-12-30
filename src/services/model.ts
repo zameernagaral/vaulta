@@ -74,6 +74,7 @@ export const models = {
     targetDate: z.iso.date().nullable(),
     color: label,
     icon: label,
+    linkedAccountId: key.nullable().optional(),
   }),
   ious: z
     .strictObject({

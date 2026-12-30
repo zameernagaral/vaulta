@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 import {
   CHECKIN_NOTIFICATION_BODY,
@@ -7,6 +8,7 @@ import {
 } from './checkin';
 import { WRAPPED_NOTIFICATION_BODY, WRAPPED_NOTIFICATION_TITLE } from './wrapped';
 import { showDeviceSettings } from './deviceSettings';
+import { isDiscreet } from './discreet';
 
 Notifications.setNotificationHandler({
   handleNotification: async ({ request }) => {
@@ -67,7 +69,7 @@ export async function setReminder(
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
       channelId,
-      day,
+      day: Math.min(Math.max(1, Math.trunc(day)), 28),
       hour: 9,
       minute: 0,
     },
@@ -265,34 +267,55 @@ export async function getWrappedReminder(uid: string): Promise<boolean> {
 
 const autoCaptureChannelId = 'vaulta-auto-capture';
 
+export async function autoCaptureAlertsEnabled(request = false): Promise<boolean> {
+  try {
+    const channel = await Notifications.setNotificationChannelAsync(autoCaptureChannelId, {
+      name: 'Auto-captured transactions',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+    let permission = await Notifications.getPermissionsAsync();
+    if (request && !permission.granted && permission.canAskAgain) {
+      permission = await Notifications.requestPermissionsAsync();
+    }
+    return permission.granted && (Platform.OS !== 'android' ||
+      (!!channel && channel.importance !== Notifications.AndroidImportance.NONE));
+  } catch {
+    return false;
+  }
+}
+
 /** Sends a quiet instant confirmation notification when Smart Auto-Add logs a transaction. */
 export async function notifyAutoCaptured(
   uid: string,
   txId: string,
-  type: 'expense' | 'income',
+  type: 'expense' | 'income' | 'transfer',
   amountPaise: number,
   merchant: string,
   categoryName: string | null,
   sourceApp: string,
 ): Promise<void> {
   try {
-    const permission = await Notifications.getPermissionsAsync();
-    if (!permission.granted) return;
-    await Notifications.setNotificationChannelAsync(autoCaptureChannelId, {
-      name: 'Auto-captured transactions',
-      importance: Notifications.AndroidImportance.DEFAULT,
+    if (!await autoCaptureAlertsEnabled()) return;
+    const discreet = isDiscreet();
+    const rupees = (amountPaise / 100).toLocaleString('en-IN', {
+      maximumFractionDigits: 2,
+      minimumFractionDigits: amountPaise % 100 ? 2 : 0,
     });
-    const rupees = Math.round(amountPaise / 100).toLocaleString('en-IN');
     const sign = type === 'income' ? '+' : '';
-    const title = `Auto-added ${sign}₹${rupees}${merchant ? ` · ${merchant}` : ''}`;
-    const body = `${categoryName ?? (type === 'income' ? 'Income' : 'Expense')} · ${sourceApp} · Tap to edit or undo`;
+    const title = discreet
+      ? 'Vaulta · New auto-captured entry'
+      : `Auto-added ${sign}₹${rupees}${merchant ? ` · ${merchant}` : ''}`;
+    const label = { income: 'Income', expense: 'Expense', transfer: 'Transfer' }[type];
+    const body = discreet
+      ? 'Open Vaulta to review or undo'
+      : `${categoryName ?? label} · ${sourceApp} · Tap to edit or undo`;
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body,
         data: { screen: 'auto-capture', uid, txId },
       },
-      trigger: null,
+      trigger: { channelId: autoCaptureChannelId },
     });
   } catch {
     // Never block transaction capture if notification delivery fails.

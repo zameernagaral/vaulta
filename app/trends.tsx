@@ -60,9 +60,31 @@ export default function TrendsScreen() {
 
       <AppCard>
         <View style={{ gap: 12 }}>
-          <Label heading>Income vs. Expense</Label>
+          <Row>
+            <Label heading>Income vs. Expense</Label>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.champagne }} />
+                <Label small>Income</Label>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.coral }} />
+                <Label small>Expense</Label>
+              </View>
+            </View>
+          </Row>
+          {trends.points.some((p) => p.incomePaise === 0 && p.expensePaise === 0) && (
+            <Label small>
+              Months you have not opened yet show ₹0 until visited online.
+            </Label>
+          )}
           {trends.points.map((pt) => (
-            <View key={pt.period} style={{ gap: 4 }}>
+            <View
+              key={pt.period}
+              accessible
+              accessibilityLabel={`${pt.period}: Income ${displayMoney(pt.incomePaise, discreet)}, Expense ${displayMoney(pt.expensePaise, discreet)}`}
+              style={{ gap: 4 }}
+            >
               <Row>
                 <Label small>{pt.period}</Label>
                 <Label small>

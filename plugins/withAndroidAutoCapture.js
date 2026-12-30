@@ -29,6 +29,7 @@ class VaultaNotificationListenerService : NotificationListenerService() {
 
     private val ALLOWED_PACKAGES = setOf(
       "com.google.android.apps.nbu.paisa.user", // Google Pay
+      "com.hdfcbank.payzapp", // HDFC PayZapp
       "com.phonepe.app", // PhonePe
       "net.one97.paytm", // Paytm
       "in.amazon.mShop.android.shopping", // Amazon Pay
@@ -38,7 +39,6 @@ class VaultaNotificationListenerService : NotificationListenerService() {
       "com.fampay.in", // FamPay
       "com.mobikwik_new", // MobiKwik
       "com.freecharge.android", // Freecharge
-      "com.whatsapp", // WhatsApp Pay (filtered strictly by payment+currency regex)
       "com.google.android.apps.messaging", // Google Messages (Bank SMS)
       "com.samsung.android.messaging", // Samsung Messages (Bank SMS)
       "com.android.mms", // AOSP Messages
@@ -64,7 +64,7 @@ class VaultaNotificationListenerService : NotificationListenerService() {
 
     private val AMOUNT_REGEX = Regex("(?:₹|\\\\b(?:rs\\\\.?|inr\\\\.?))\\\\s*[0-9][0-9,]*(?:\\\\.[0-9]{1,2})?", RegexOption.IGNORE_CASE)
     private val SIGNAL_REGEX = Regex(
-      "\\\\b(?:paid|sent|debited|received|credited|spent|withdrawn|payment|cashback|refund|trf|transferred|upi|a/c|acct|account|card|salary|neft|imps|rtgs)\\\\b",
+      "\\\\b(?:paid|sent|debited|deducted|received|credited|deposited|spent|withdrawn|charged|added|loaded|topped[ ]up|payment|cashback|refund|trf|transferred|upi|a/c|acct|account|card|salary|neft|imps|rtgs)\\\\b",
       RegexOption.IGNORE_CASE,
     )
     private val NOISE_REGEX = Regex(
@@ -73,13 +73,14 @@ class VaultaNotificationListenerService : NotificationListenerService() {
     )
 
     fun isPackageEligible(packageName: String): Boolean {
-      if (ALLOWED_PACKAGES.contains(packageName)) return true
-      val lower = packageName.lowercase()
-      return lower.contains("bank") ||
-        lower.contains(".upi") ||
-        lower.contains("messaging") ||
-        lower.endsWith(".mms") ||
-        lower.endsWith(".sms")
+      return ALLOWED_PACKAGES.contains(packageName)
+    }
+
+    fun clearPendingEvents(context: Context) {
+      synchronized(LOCK) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().remove(KEY_PENDING).apply()
+      }
     }
 
     fun drainPendingJson(context: Context): String {
@@ -110,7 +111,7 @@ class VaultaNotificationListenerService : NotificationListenerService() {
     if (pkg == applicationContext.packageName) return
 
     val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    if (!prefs.getBoolean(KEY_ENABLED, true)) return
+    if (!prefs.getBoolean(KEY_ENABLED, false)) return
     if (!isPackageEligible(pkg)) return
 
     val notification = sbn.notification ?: return
@@ -131,7 +132,7 @@ class VaultaNotificationListenerService : NotificationListenerService() {
 
     val postedAt = if (sbn.postTime > 0L) sbn.postTime else System.currentTimeMillis()
     val bucket = postedAt / 5000L
-    val dedupeKey = "\$pkg|\${title.take(60)}|\${body.take(120)}|\$bucket"
+    val dedupeKey = "\$pkg|\${title.hashCode()}|\${body.hashCode()}|\$bucket"
     val eventId = "ac_\${postedAt}_\${dedupeKey.hashCode().toUInt()}"
 
     val eventObj = JSONObject().apply {
@@ -262,7 +263,7 @@ class VaultaAutoCaptureModule(
       VaultaNotificationListenerService.PREFS_NAME,
       Context.MODE_PRIVATE,
     )
-    promise.resolve(prefs.getBoolean(VaultaNotificationListenerService.KEY_ENABLED, true))
+    promise.resolve(prefs.getBoolean(VaultaNotificationListenerService.KEY_ENABLED, false))
   }
 
   @ReactMethod
@@ -290,6 +291,16 @@ class VaultaAutoCaptureModule(
       promise.resolve(VaultaNotificationListenerService.peekPendingCount(reactContext))
     } catch (e: Exception) {
       promise.resolve(0)
+    }
+  }
+
+  @ReactMethod
+  fun clearPendingEvents(promise: Promise) {
+    try {
+      VaultaNotificationListenerService.clearPendingEvents(reactContext)
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.resolve(false)
     }
   }
 

@@ -68,6 +68,9 @@ export class Cache {
     );
     return row ? JSON.parse(row.payload) : undefined;
   }
+  findTransaction(id: string) {
+    return this.get('transactions', id);
+  }
   private put(kind: Kind, id: string, revision: string, data: unknown) {
     if (data === null) {
       this.db.runSync('DELETE FROM ledger WHERE uid=? AND kind=? AND id=?', this.uid, kind, id);
@@ -91,13 +94,14 @@ export class Cache {
       this.db.runSync('INSERT OR IGNORE INTO loaded VALUES (?,?)', this.uid, this.period);
     });
   }
-  save<K extends Kind>(kind: K, id: string, data: Data<K> | null, revision: string) {
+  save<K extends Kind>(kind: K, id: string, data: Data<K> | null, revision: string, options?: { allowOtherMonth?: boolean }) {
     if (!this.ready) throw Error('Load ledger first');
     key.parse(id);
     key.parse(revision);
     const old = this.get(kind, id);
     const parsed = data === null ? null : validate(kind, id, data);
-    if (parsed && 'monthKey' in parsed && parsed.monthKey !== this.period)
+    if (parsed && 'monthKey' in parsed && parsed.monthKey !== this.period &&
+        !(kind === 'transactions' && options?.allowOtherMonth))
       throw Error('Wrong month');
     if (!parsed && (!old || !['accounts', 'budgets', 'goals', 'recurring'].includes(kind)))
       throw Error('Invalid delete');
@@ -127,19 +131,19 @@ export class Cache {
         const prevTx = old ? models.transactions.parse(old.data) : null;
         if (next.recurringId) {
           const bill = this.get('recurring', next.recurringId)?.data;
-          const activating = (!prevTx || !!prevTx.deletedAt) && !next.deletedAt;
+          const activating = (!prevTx?.recurringId || !!prevTx.deletedAt) && !next.deletedAt;
           const deactivating = !!prevTx && !prevTx.deletedAt && !!next.deletedAt;
           if (activating) {
-            if (!bill || bill.lastPaidMonth === this.period) throw Error('Already paid');
+            if (!bill || bill.lastPaidMonth === next.monthKey) throw Error('Already paid');
             const nextLastPaid =
-              !bill.lastPaidMonth || this.period > bill.lastPaidMonth
-                ? this.period
+              !bill.lastPaidMonth || next.monthKey > bill.lastPaidMonth
+                ? next.monthKey
                 : bill.lastPaidMonth;
             this.put('recurring', next.recurringId, revision, {
               ...bill,
               lastPaidMonth: nextLastPaid,
             });
-          } else if (deactivating && bill && bill.lastPaidMonth === this.period) {
+          } else if (deactivating && bill && bill.lastPaidMonth === next.monthKey) {
             this.put('recurring', next.recurringId, revision, {
               ...bill,
               lastPaidMonth: null,
@@ -169,7 +173,10 @@ export class Cache {
           const c = this.get('categories', category)?.data;
           if (!c || (next.categoryId === category && next.type !== c.kind))
             throw Error('Invalid category');
-          this.put('categories', category, revision, { ...c, usageCount: c.usageCount + amount });
+          this.put('categories', category, revision, {
+            ...c,
+            usageCount: Math.max(0, c.usageCount + amount),
+          });
         }
       }
       if (kind === 'ious') {

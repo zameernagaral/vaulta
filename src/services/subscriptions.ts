@@ -26,6 +26,26 @@ export function monthlyFixedObligationsPaise(
   return total;
 }
 
+function monthsBetween(fromPeriod: string, toPeriod: string): number {
+  const [fy, fm] = fromPeriod.split('-').map(Number);
+  const [ty, tm] = toPeriod.split('-').map(Number);
+  return (ty - fy) * 12 + (tm - fm);
+}
+
+/** Returns true if a recurring item is still covered by its lastPaidMonth under its frequency. */
+export function isBillPaidForPeriod(
+  lastPaidMonth: string | null | undefined,
+  period: string,
+  frequency: BillFrequency = 'monthly',
+): boolean {
+  if (!lastPaidMonth) return false;
+  if (lastPaidMonth === period) return true;
+  const step = frequency === 'annual' ? 12 : frequency === 'quarterly' ? 3 : 1;
+  if (step === 1) return false;
+  const diff = monthsBetween(lastPaidMonth, period);
+  return diff >= 0 && diff < step;
+}
+
 /** Returns unpaid active bills due within 48 hours (or overdue in the current month). */
 export function getDueSoonBills(
   recurring: readonly { id: string; data: Data<'recurring'> }[],
@@ -48,7 +68,8 @@ export function getDueSoonBills(
   const due: DueSoonBill[] = [];
   for (const { id, data } of recurring) {
     if (!data.isActive) continue;
-    if (data.lastPaidMonth === period || paidIds.has(id)) continue;
+    const frequency = data.frequency ?? 'monthly';
+    if (isBillPaidForPeriod(data.lastPaidMonth, period, frequency) || paidIds.has(id)) continue;
     const dueDay = Math.min(data.dayOfMonth, maxDay);
     const daysUntilDue = dueDay - todayDay;
     if (daysUntilDue <= 2) {
@@ -58,7 +79,7 @@ export function getDueSoonBills(
         amountPaise: data.amountPaise,
         dayOfMonth: dueDay,
         daysUntilDue,
-        frequency: data.frequency ?? 'monthly',
+        frequency,
       });
     }
   }

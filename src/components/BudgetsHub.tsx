@@ -783,7 +783,7 @@ const MinimalBudgetRow = memo(function MinimalBudgetRow({
                 accessibilityLabel={`Toggle recent activity for ${item.name}`}
                 accessibilityState={{ expanded: showActivity }}
                 onPress={() => setShowActivity((v) => !v)}
-                style={{ minHeight: 36, justifyContent: 'center' }}
+                style={{ minHeight: 44, justifyContent: 'center' }}
               >
                 <Text style={[typography.tab, { color: c.secondary, fontWeight: '600' }]}>
                   {showActivity

@@ -246,6 +246,31 @@ const RecordsHeroStage = memo(function RecordsHeroStage({ s }: { s: ReturnType<t
         <Text style={[typography.hint, typography.numeric, { color: c.secondary, textAlign: 'center' }]}>
           {`Out ${displayMoney(s.expense, discreet)}  ·  In ${displayMoney(s.income, discreet)}`}
         </Text>
+        {(s.safe !== null || s.streak > 0) && (
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {s.safe !== null && (
+              <Text
+                style={[
+                  typography.tab,
+                  typography.numeric,
+                  {
+                    color: s.safe < 0 ? c.coral : c.champagne,
+                    fontWeight: '700',
+                  },
+                ]}
+              >
+                {s.safe < 0
+                  ? `Over budget by ${displayMoney(Math.abs(s.safe), discreet)}/day`
+                  : `Safe today: ${displayMoney(s.safe, discreet)}`}
+              </Text>
+            )}
+            {s.streak > 0 && (
+              <Text style={[typography.tab, { color: c.secondary, fontWeight: '600' }]}>
+                {`· ${s.streak}d streak`}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -701,7 +726,7 @@ const EntryRow = memo(function EntryRow({
             opacity: pressed ? 0.78 : 1,
           })}
         >
-          <Text style={[typography.hint, { color: '#FFFFFF', fontWeight: '700' }]}>Delete</Text>
+          <Text style={[typography.hint, { color: c.canvas, fontWeight: '700' }]}>Delete</Text>
         </Pressable>
       </View>
     ),
@@ -1173,7 +1198,7 @@ function SearchFilters({
           accessibilityState={{ selected: allMonths }}
           onPress={() => setAllMonths((v) => !v)}
           style={{
-            minHeight: 40,
+            minHeight: 44,
             paddingHorizontal: 12,
             borderRadius: 999,
             justifyContent: 'center',
@@ -1193,7 +1218,7 @@ function SearchFilters({
               accessibilityState={{ selected: active }}
               onPress={() => setPreset(active ? null : p.id)}
               style={{
-                minHeight: 40,
+                minHeight: 44,
                 paddingHorizontal: 12,
                 borderRadius: 999,
                 justifyContent: 'center',
@@ -1212,7 +1237,7 @@ function SearchFilters({
         <Pressable
           accessibilityRole="button"
           onPress={() => setShowMore((prev) => !prev)}
-          hitSlop={10}
+          style={{ minHeight: 44, justifyContent: 'center' }}
         >
           <Text style={[typography.hint, { color: c.secondary, fontWeight: '600' }]}>
             {showMore
@@ -1226,7 +1251,7 @@ function SearchFilters({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Clear filters"
-            hitSlop={10}
+            style={{ minHeight: 44, justifyContent: 'center' }}
             onPress={() => {
               setQuery('');
               setKind('');
@@ -1234,6 +1259,8 @@ function SearchFilters({
               setCategory('');
               setStart('');
               setEnd('');
+              setPreset(null);
+              setAllMonths(false);
             }}
           >
             <Text style={[typography.hint, { color: c.champagne, fontWeight: '600' }]}>Reset</Text>
@@ -1308,7 +1335,7 @@ function SearchFilters({
           ) : (
             <Animated.View entering={FadeIn.duration(180)} style={styles.emptyStage}>
               <SearchLens3D size={64} />
-              <Label>No matching entries this month.</Label>
+              <Label>{allMonths ? 'No matching entries found.' : 'No matching entries this month.'}</Label>
             </Animated.View>
           )}
         </>

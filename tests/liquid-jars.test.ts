@@ -87,7 +87,7 @@ describe('liquidJars service', () => {
   describe('computeQuickTopUps', () => {
     it('returns sensible presets and a finishing option when near target', () => {
       expect(computeQuickTopUps(0)).toEqual([50_000, 100_000]);
-      expect(computeQuickTopUps(30_000)).toEqual([50_000, 30_000]);
+      expect(computeQuickTopUps(30_000)).toEqual([30_000, 50_000]);
       expect(computeQuickTopUps(120_000)).toEqual([50_000, 100_000, 120_000]);
       expect(computeQuickTopUps(500_000)).toEqual([50_000, 100_000, 250_000]);
     });
@@ -179,6 +179,46 @@ describe('liquidJars service', () => {
         activeCount: 0,
         totalCount: 0,
       });
+    });
+
+    it('syncs savedPaise live from a linked bank account like Indian Bank EF', () => {
+      const summary = summarizeLiquidJars(
+        [
+          {
+            id: 'g_ib',
+            data: {
+              title: 'Indian Bank EF',
+              targetPaise: 5_000_000,
+              savedPaise: 100_000, // stale manual value should be overridden by account balance
+              targetDate: null,
+              color: 'emerald',
+              icon: 'shield',
+              linkedAccountId: 'acc_ib',
+            },
+          },
+        ],
+        '2026-12-19',
+        [
+          {
+            id: 'acc_ib',
+            data: {
+              name: 'Indian Bank EF',
+              type: 'emergency',
+              openingBalance: 0,
+              balance: 2_500_000,
+              accentTheme: 'emerald-vault',
+              sortOrder: 0,
+              isArchived: false,
+            },
+          },
+        ],
+      );
+
+      expect(summary.jars[0].savedPaise).toBe(2_500_000);
+      expect(summary.jars[0].percent).toBe(50);
+      expect(summary.jars[0].linkedAccountId).toBe('acc_ib');
+      expect(summary.jars[0].linkedAccountName).toBe('Indian Bank EF');
+      expect(summary.totalSavedPaise).toBe(2_500_000);
     });
 
     it('sorts active jars closest-to-funded first, followed by funded jars, and sums totals', () => {

@@ -3,10 +3,10 @@ import * as Haptics from 'expo-haptics';
 import { SettingsGear3D, SettingsRow } from '../src/components/SettingsModels3D';
 import { lockHelp } from '../src/services/deviceSettings';
 import { Choices, Label } from '../src/components/ui';
-import { getAutoCaptureState } from '../src/services/autoCapture';
+import { getAutoCaptureState, subscribeAutoCaptureState } from '../src/services/autoCapture';
 import { summarizeCheckin } from '../src/services/checkin';
 import Animated, { FadeInDown, FadeOutUp, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Switch, Text } from 'react-native';
 import { DeleteAccountPanel } from '../src/components/DeleteAccountPanel';
 import { BottomSheet } from '../src/components/BottomSheet';
@@ -17,9 +17,11 @@ import { router, usePreventRemove } from 'expo-router';
 export default function Settings() {
   const { ledger, signOut, erase, toggleLock, lockEnabled, theme } = useSession();
   const checkin = useMemo(() => (ledger ? summarizeCheckin(ledger.cache) : null), [ledger]);
+  const [autoTick, setAutoTick] = useState(0);
+  useEffect(() => subscribeAutoCaptureState(() => setAutoTick((n) => n + 1)), []);
   const autoCapture = useMemo(
     () => (ledger ? getAutoCaptureState(ledger.cache.uid) : null),
-    [ledger],
+    [ledger, autoTick],
   );
   const [deleting, setDeleting] = useState(false);
   const [more, setMore] = useState(false);
@@ -95,7 +97,8 @@ export default function Settings() {
             accessibilityLabel="Device lock"
             value={lockEnabled}
             disabled={busy}
-            trackColor={{ true: c.champagne, false: c.raised }}
+            trackColor={{ true: c.champagne, false: c.edge }}
+            thumbColor={c.canvas}
             onValueChange={async () => {
               setBusy(true);
               try {
@@ -117,7 +120,9 @@ export default function Settings() {
             ? `${autoCapture.queue.length} to review`
             : autoCapture?.mode === 'review'
               ? 'Review first'
-              : 'Smart Auto'
+              : autoCapture?.mode === 'auto'
+                ? 'Full Auto'
+                : 'Smart Auto'
         }
         disabled={busy}
         onPress={() => router.push('/auto-capture')}
@@ -161,9 +166,10 @@ export default function Settings() {
         >
           <SettingsRow index={4} label="Export data" value="CSV or backup" disabled={busy} onPress={() => router.push('/export')} />
           <SettingsRow index={5} label="Restore & Import" value="JSON or CSV" disabled={busy} onPress={() => router.push('/import')} />
-          <SettingsRow index={6} label="Privacy Policy" disabled={busy} onPress={() => router.push('/privacy')} />
+          <SettingsRow index={6} label="Sync status" value="Diagnostics" disabled={busy} onPress={() => router.push('/sync-inspector')} />
+          <SettingsRow index={7} label="Privacy Policy" disabled={busy} onPress={() => router.push('/privacy')} />
           <SettingsRow
-            index={7}
+            index={8}
             danger
             label="Delete account"
             disabled={busy}
@@ -174,7 +180,19 @@ export default function Settings() {
           />
         </Animated.View>
       )}
-      {!deleting && <SettingsRow index={7} label="Sign out" disabled={busy} onPress={() => run(false)} />}
+      {!deleting && (
+        <SettingsRow
+          index={8}
+          label="Sign out"
+          disabled={busy}
+          onPress={() =>
+            Alert.alert('Sign out?', 'Unsynced offline edits will stay on this device.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Sign out', style: 'destructive', onPress: () => void run(false) },
+            ])
+          }
+        />
+      )}
       {deleting && (
         <DeleteAccountPanel
           online={!!ledger?.online}

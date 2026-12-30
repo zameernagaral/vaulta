@@ -1,5 +1,8 @@
 import type { Ledger } from './ledger';
-import { models, type Entry } from './model';
+import { key, models, type Entry } from './model';
+
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 2000;
 
 export type ImportPreview = {
   source: 'json' | 'csv';
@@ -10,6 +13,7 @@ export type ImportPreview = {
 
 /** Parses RFC-4180 CSV text into rows of unescaped string cells. */
 export function parseCsvRows(raw: string): string[][] {
+  if (raw.length > MAX_IMPORT_BYTES) throw Error('Import file is too large (max 5 MB).');
   const text = raw.replace(/^\ufeff/, '');
   const rows: string[][] = [];
   let row: string[] = [];
@@ -37,7 +41,10 @@ export function parseCsvRows(raw: string): string[][] {
     } else if (ch === '\r' || ch === '\n') {
       if (ch === '\r' && text[i + 1] === '\n') i += 1;
       row.push(cell);
-      if (row.some((c) => c.trim().length > 0)) rows.push(row);
+      if (row.some((c) => c.trim().length > 0)) {
+        if (rows.length >= MAX_IMPORT_ROWS + 1) throw Error('Import exceeds 2,000 rows.');
+        rows.push(row);
+      }
       row = [];
       cell = '';
     } else {
@@ -51,6 +58,7 @@ export function parseCsvRows(raw: string): string[][] {
 
 /** Validates a Vaulta v1 JSON backup and extracts valid transactions for dry-run preview. */
 export function previewJsonBackup(raw: string): ImportPreview {
+  if (raw.length > MAX_IMPORT_BYTES) throw Error('Import file is too large (max 5 MB).');
   const warnings: string[] = [];
   let parsed: unknown;
   try {
@@ -63,6 +71,7 @@ export function previewJsonBackup(raw: string): ImportPreview {
   if (obj.schemaVersion !== 1) throw Error('Unsupported backup schema version.');
 
   const rawTxs = Array.isArray(obj.transactions) ? obj.transactions : [];
+  if (rawTxs.length > MAX_IMPORT_ROWS) throw Error('Import exceeds 2,000 rows.');
   const entries: { id?: string; data: Entry }[] = [];
   let skipped = 0;
 
@@ -77,7 +86,11 @@ export function previewJsonBackup(raw: string): ImportPreview {
       skipped += 1;
       continue;
     }
-    entries.push({ id: typeof candidate.id === 'string' ? candidate.id : undefined, data: res.data });
+    const safeId =
+      typeof candidate.id === 'string' && key.safeParse(candidate.id).success
+        ? candidate.id
+        : undefined;
+    entries.push({ id: safeId, data: res.data });
   }
   if (skipped > 0) warnings.push(`${skipped} invalid or deleted rows skipped.`);
   return { source: 'json', entries, skipped, warnings };
@@ -180,6 +193,8 @@ export function applyImportForActiveMonth(
 ): { imported: number; skipped: number } {
   const existing = ledger.cache.list('transactions');
   const existingIds = new Set(existing.map((r) => r.id));
+  const accountIds = new Set(ledger.cache.list('accounts').map((a) => a.id));
+  const categoryIds = new Set(ledger.cache.list('categories').map((c) => c.id));
   const fingerprints = new Set(
     existing
       .filter((r) => !r.data.deletedAt)
@@ -194,8 +209,19 @@ export function applyImportForActiveMonth(
       skipped += 1;
       continue;
     }
+    if (
+      !accountIds.has(item.data.accountId) ||
+      (item.data.toAccountId && !accountIds.has(item.data.toAccountId)) ||
+      (item.data.categoryId && !categoryIds.has(item.data.categoryId))
+    ) {
+      skipped += 1;
+      continue;
+    }
     const fp = `${item.data.occurredAt}|${item.data.amountPaise}|${item.data.accountId}`;
-    if ((item.id && existingIds.has(item.id)) || fingerprints.has(fp)) {
+    if (
+      (item.id && (existingIds.has(item.id) || ledger.cache.findTransaction?.(item.id))) ||
+      fingerprints.has(fp)
+    ) {
       skipped += 1;
       continue;
     }

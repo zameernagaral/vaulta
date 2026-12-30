@@ -1,14 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { AppButton, AppCard, EmptyState } from '../src/components/kit';
 import { Amount, Label, Row } from '../src/components/ui';
-import { computeExpectedAccountBalance } from '../src/services/accounts';
 import { displayMoney, useDiscreet } from '../src/services/discreet';
 import { useLedger } from '../src/services/navigation';
-import { entryView, money } from '../src/services/summary';
+import { entryView } from '../src/services/summary';
 import { type, useColors } from '../src/theme/tokens';
 
 export default function AccountLedgerScreen() {
@@ -37,15 +36,6 @@ export default function AccountLedgerScreen() {
     () => pendingIousForAccount.reduce((sum, r) => sum + r.data.owedPaise, 0),
     [pendingIousForAccount],
   );
-
-  const expectedBalance = useMemo(
-    () =>
-      account
-        ? computeExpectedAccountBalance(account.id, account.data.openingBalance, allTxs, allIous)
-        : 0,
-    [account, allIous, allTxs],
-  );
-  const hasDrift = !!account && expectedBalance !== account.data.balance;
 
   const sourceRows = showAllMonths ? allTxs : s.records;
   const rows = useMemo(
@@ -78,18 +68,24 @@ export default function AccountLedgerScreen() {
     );
   }
 
-  function handleReconcile() {
-    if (!account) return;
-    ledger.save('accounts', { ...account.data, balance: expectedBalance }, account.id);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    setFixedMsg(`Balance synced to ${money(expectedBalance)}`);
-  }
-
   function handleResetToZero() {
     if (!account) return;
-    ledger.save('accounts', { ...account.data, openingBalance: 0, balance: 0 }, account.id);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    setFixedMsg('Balance reset to ₹0');
+    Alert.alert(
+      'Reset balance to ₹0?',
+      `This resets ${account.data.name}'s opening and current balance to ₹0.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: () => {
+            ledger.save('accounts', { ...account.data, openingBalance: 0, balance: 0 }, account.id);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            setFixedMsg('Balance reset to ₹0');
+          },
+        },
+      ],
+    );
   }
 
   return (
@@ -106,7 +102,12 @@ export default function AccountLedgerScreen() {
           <View style={{ flex: 1 }}>
             <AppButton
               label="+ Add entry"
-              onPress={() => router.push({ pathname: '/quick-add', params: { from: account.id } })}
+              onPress={() =>
+                router.push({
+                  pathname: '/quick-add',
+                  params: { type: 'expense', upiAccount: account.id },
+                })
+              }
             />
           </View>
         </View>
@@ -118,8 +119,9 @@ export default function AccountLedgerScreen() {
             <Label small>CURRENT BALANCE · {showAllMonths ? 'ALL CACHED' : s.period}</Label>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={showAllMonths ? 'Show this month only' : 'Show all cached months'}
               onPress={() => setShowAllMonths((v) => !v)}
-              style={{ minHeight: 32, justifyContent: 'center' }}
+              style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}
             >
               <Text style={[type.tab, { color: c.champagne, fontWeight: '700' }]}>
                 {showAllMonths ? 'This month' : 'All months'}
@@ -136,8 +138,9 @@ export default function AccountLedgerScreen() {
           {pendingIouPaise > 0 && (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Open pending IOUs"
               onPress={() => router.push('/ious')}
-              style={{ minHeight: 36, justifyContent: 'center' }}
+              style={{ minHeight: 44, justifyContent: 'center' }}
             >
               <Text style={[type.tab, { color: c.amber, fontWeight: '600' }]}>
                 {`${pendingIousForAccount.length} pending IOU (${displayMoney(pendingIouPaise, discreet)}) paid from here · Open IOUs →`}
@@ -147,26 +150,13 @@ export default function AccountLedgerScreen() {
         </View>
       </AppCard>
 
-      {hasDrift && (
-        <AppCard>
-          <View style={{ gap: 8 }}>
-            <Label tone="amber">Balance mismatch detected</Label>
-            <Label small>
-              Based on your opening balance ({money(account.data.openingBalance)}) and transactions,
-              this account should be {money(expectedBalance)}.
-            </Label>
-            <AppButton label={`Fix balance to ${money(expectedBalance)}`} onPress={handleReconcile} />
-          </View>
-        </AppCard>
-      )}
-
-      {!hasDrift && rows.length === 0 && account.data.balance !== 0 && (
+      {rows.length === 0 && account.data.balance !== 0 && (
         <AppCard>
           <View style={{ gap: 8 }}>
             <Label small>
               {pendingIouPaise > 0
-                ? `This balance comes from ${money(pendingIouPaise)} in pending IOUs. Settle or delete them in IOUs, or reset this account balance.`
-                : `No transactions in ${account.data.name}. Want to reset the balance to ₹0?`}
+                ? `Pending IOUs total ${displayMoney(pendingIouPaise, discreet)} on this account. Settle or delete them in IOUs, or reset this balance.`
+                : `No transactions cached in ${account.data.name}. Want to reset the balance to ₹0?`}
             </Label>
             <AppButton label="Reset balance to ₹0" onPress={handleResetToZero} />
           </View>
@@ -198,6 +188,7 @@ export default function AccountLedgerScreen() {
               <Pressable
                 key={txId}
                 accessibilityRole="button"
+                accessibilityLabel={`${title}, ${incoming ? 'plus' : 'minus'} ${displayMoney(t.amountPaise, discreet)}`}
                 onPress={() => router.push({ pathname: '/quick-add', params: { id: txId } })}
                 style={({ pressed }) => ({
                   minHeight: 56,

@@ -23,6 +23,7 @@ import {
   type BillItem,
   type StarterBillTemplate,
 } from '../src/services/billsGoals';
+import { localDate } from '../src/services/model';
 import {
   applyJarContribution,
   createStarterGoal,
@@ -65,7 +66,10 @@ export default function RecurringGoals() {
     [recurringRows, s.records, s.period, cache.uid, scheduled, s.account],
   );
 
-  const jarsSummary = useMemo(() => summarizeLiquidJars(goalRows), [goalRows]);
+  const jarsSummary = useMemo(
+    () => summarizeLiquidJars(goalRows, localDate(), s.accounts),
+    [goalRows, s.accounts],
+  );
 
   const hasBills = billsSummary.items.length > 0;
   const hasGoals = jarsSummary.jars.length > 0;
@@ -151,6 +155,19 @@ export default function RecurringGoals() {
   const handleQuickPour = useCallback(
     (jar: LiquidJarItem, deltaPaise: number) => {
       setError('');
+      if (jar.linkedAccountId) {
+        void Haptics.selectionAsync().catch(() => {});
+        router.push({
+          pathname: '/quick-add',
+          params: {
+            type: 'transfer',
+            to: jar.linkedAccountId,
+            upiAmount: String(deltaPaise / 100),
+            upiNote: `Saved to ${jar.title}`,
+          },
+        });
+        return;
+      }
       try {
         const row = cache.list('goals').find((g) => g.id === jar.id);
         if (!row) {

@@ -6,9 +6,10 @@ import { type, useColors } from '../../src/theme/tokens';
 
 const destinations = [
   ['Accounts', '/accounts'],
+  ['Savings Jars', '/liquid-jars'],
   ['Categories', '/categories'],
   ['Tags & Trips', '/tags'],
-  ['Sync Inspector', '/sync-inspector'],
+  ['Auto-Capture', '/auto-capture'],
   ['Settings', '/settings'],
 ] as const;
 

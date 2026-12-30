@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -233,7 +233,10 @@ export default function MoneyWrappedScreen() {
 
   return (
     <ScreenShell>
-      <View style={[styles.container, { backgroundColor: c.canvas }]}>
+      <ScrollView
+        contentContainerStyle={[styles.container, { backgroundColor: c.canvas, flexGrow: 1 }]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Top story progress bar (only when viewing cards) */}
         {showDeck && (
           <WrappedProgressBar
@@ -347,14 +350,13 @@ export default function MoneyWrappedScreen() {
             </Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
     paddingHorizontal: space.gutter,
     paddingBottom: 12,
     justifyContent: 'space-between',

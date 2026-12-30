@@ -26,9 +26,9 @@ export class Ledger {
   private newId() {
     return doc(collection(this.db, 'users')).id;
   }
-  save<K extends Exclude<Kind, 'profile'>>(kind: K, data: Data<K> | null, id = this.newId()) {
+  save<K extends Exclude<Kind, 'profile'>>(kind: K, data: Data<K> | null, id = this.newId(), options?: { allowOtherMonth?: boolean }) {
     if (this.blocked) throw Error('Session closed');
-    this.cache.save(kind, id, data, this.newId());
+    this.cache.save(kind, id, data, this.newId(), options);
     this.set('Changes pending');
     void this.sync();
     return id;
@@ -146,7 +146,11 @@ export class Ledger {
         }
         const period = this.cache.period;
         const rows = await readMonth(this.db, uid, period);
-        if (this.blocked || !this.online) return;
+        if (this.blocked) return;
+        if (!this.online) {
+          this.set(this.cache.next() ? 'Offline · changes pending' : 'Offline · cached ledger');
+          return;
+        }
         if (this.cache.next() || period !== this.cache.period) continue;
         this.cache.refresh(rows);
         this.conflict = false;
@@ -174,6 +178,7 @@ export class Ledger {
         'Account unavailable',
         'Invalid category',
         'Archive required',
+        'Savings jar unavailable',
       ].includes(message);
       this.conflict = permanentConflict && !!this.cache.next();
       this.set(

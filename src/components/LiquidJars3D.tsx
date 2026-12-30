@@ -807,6 +807,7 @@ export function LiquidJarStage3D({
     : item.dailyPacePaise !== null && item.daysRemaining !== null
       ? `${money(item.dailyPacePaise)}/day · ${item.daysRemaining}d left`
       : `${money(item.remainingPaise)} left`;
+  const syncBadge = item.linkedAccountName ? `Synced · ${item.linkedAccountName}` : null;
 
   return (
     <View style={{ padding: space.gutter, gap: 16, alignItems: 'center' }}>
@@ -885,6 +886,7 @@ export function LiquidJarStage3D({
       {/* Still, spacious typography beneath the capsule */}
       <View style={{ alignItems: 'center', gap: 4, paddingBottom: 8 }}>
         <Label small>{`${item.title} · ${item.percent}%`}</Label>
+        {syncBadge && <Label small tone="champagne">{syncBadge}</Label>}
         <Amount hero value={item.savedPaise} />
         <Label small>{`of ${money(item.targetPaise)}`}</Label>
         <Label small tone={isFunded ? 'champagne' : 'secondary'}>

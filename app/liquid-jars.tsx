@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { BottomSheet } from '../src/components/BottomSheet';
 import {
@@ -41,6 +42,18 @@ export default function LiquidJarsScreen() {
   const { liquidJars } = summary;
   const { jars, totalCount } = liquidJars;
 
+  const unlinkedBankSavings = useMemo(() => {
+    const linkedIds = new Set(jars.map((j) => j.linkedAccountId).filter(Boolean));
+    return summary.active
+      .filter((a) => !linkedIds.has(a.id))
+      .find(
+        (a) =>
+          a.data.name.toLowerCase().includes('indian bank') ||
+          a.data.type === 'emergency' ||
+          a.data.type === 'investment',
+      );
+  }, [jars, summary.active]);
+
   const activeJar = jars.find((j) => j.id === selectedId) ?? jars[0] ?? null;
 
   function showToast(message: string) {
@@ -49,8 +62,43 @@ export default function LiquidJarsScreen() {
     timerRef.current = setTimeout(() => setFeedback(''), 2600);
   }
 
+  function handleConnectAccount(accountId: string, name: string, balancePaise: number) {
+    setError('');
+    try {
+      const targetPaise = Math.max(5_000_000, Math.ceil((Math.max(0, balancePaise) + 1_000_000) / 500_000) * 500_000);
+      const createdId = ledger.save('goals', {
+        title: name,
+        targetPaise,
+        savedPaise: Math.max(0, balancePaise),
+        targetDate: null,
+        color: 'emerald',
+        icon: 'shield',
+        linkedAccountId: accountId,
+      });
+      if (createdId) setSelectedId(createdId);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      showToast(`Connected ${name} to Savings Jars`);
+    } catch {
+      setFeedback('');
+      setError('Could not connect account. Try again.');
+    }
+  }
+
   function handleContribute(item: LiquidJarItem, deltaPaise: number): boolean {
     setError('');
+    if (item.linkedAccountId) {
+      void Haptics.selectionAsync().catch(() => {});
+      router.push({
+        pathname: '/quick-add',
+        params: {
+          type: 'transfer',
+          to: item.linkedAccountId,
+          upiAmount: String(deltaPaise / 100),
+          upiNote: `Saved to ${item.title}`,
+        },
+      });
+      return true;
+    }
     try {
       const row = ledger.cache.list('goals').find((g) => g.id === item.id);
       if (!row) {
@@ -143,6 +191,20 @@ export default function LiquidJarsScreen() {
                 </Label>
               </Pressable>
             </View>
+          )}
+          {unlinkedBankSavings && (
+            <LiquidBevelKeycap
+              label={`Connect ${unlinkedBankSavings.data.name}`}
+              hintLabel={`Link ${unlinkedBankSavings.data.name} account balance to Savings Jars`}
+              highlight
+              onPress={() =>
+                handleConnectAccount(
+                  unlinkedBankSavings.id,
+                  unlinkedBankSavings.data.name,
+                  unlinkedBankSavings.data.balance,
+                )
+              }
+            />
           )}
         </View>
       }

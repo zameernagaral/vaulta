@@ -5,7 +5,7 @@ import { Label, Row, Skeleton } from './ui';
 import { RecordsFeed } from './Records';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, View } from 'react-native';
 import { useColors } from '../theme/tokens';
 import { LedgerRows } from './LedgerRows';
 import { AppButton, ScreenShell } from './kit';
@@ -26,7 +26,21 @@ export function LedgerScreen({
     <Row>
       <Label small>{status}</Label>
       <AppButton label="Retry" onPress={() => void ledger.sync()} />
-      {ledger.conflict && <AppButton label="Discard" onPress={() => ledger.discardStuck()} />}
+      {ledger.conflict && (
+        <AppButton
+          label="Discard"
+          onPress={() =>
+            Alert.alert(
+              'Discard stuck edit?',
+              'This permanently removes the conflicting local edit from the sync queue.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Discard', style: 'destructive', onPress: () => ledger.discardStuck() },
+              ],
+            )
+          }
+        />
+      )}
     </Row>
   ) : null;
   return (

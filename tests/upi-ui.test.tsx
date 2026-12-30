@@ -64,10 +64,11 @@ beforeEach(() => {
     .map((r: { kind: string; id: string; data: Record<string, unknown> }) => ({ ...r }));
 });
 
-test('/upi-quick-fill auto-detects GPay clipboard snippet and fills Quick Entry with haptics', async () => {
+test('/upi-quick-fill reads GPay clipboard snippet on tap and fills Quick Entry with haptics', async () => {
   (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
   expect(screen.getByLabelText('₹180')).toBeTruthy();
@@ -104,12 +105,14 @@ test('/upi-quick-fill shows empty state when clipboard is empty and error state 
   expect(screen.getByText('Open blank Quick Entry')).toBeTruthy();
 });
 
-test('/quick-add shows Paytm clipboard banner, applies fields, and saves exact transaction', async () => {
+test('/quick-add shows Paytm clipboard banner after tapping Check clipboard, applies fields, and saves exact transaction', async () => {
   (Clipboard.getStringAsync as jest.Mock).mockResolvedValue(
     'Paid Rs. 620 at Blinkit using Paytm UPI Lite',
   );
 
   await renderRouter('app', { initialUrl: '/quick-add' });
+  await fireEvent.press(await screen.findByText('Entry options'));
+  await fireEvent.press(await screen.findByText('Check clipboard'));
 
   expect(await screen.findByText('UPI detected · Paytm')).toBeTruthy();
   expect(screen.getByText(/₹620 · Blinkit · Groceries/)).toBeTruthy();
@@ -143,6 +146,7 @@ test('/upi-quick-fill prompts to name opaque UPI IDs and carries Expense + forma
   );
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('UPI · Expense')).toBeTruthy();
   expect(
@@ -165,6 +169,7 @@ test('/upi-quick-fill allows 1-tap category and account override before filling 
   );
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
   await fireEvent.press(screen.getByText('Adjust'));
@@ -201,6 +206,7 @@ test('/upi-quick-fill supports 1-tap Save now with 3D saved seal and Paste anoth
   (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
 
@@ -226,6 +232,7 @@ test('/upi-quick-fill collapses details behind Adjust and toggles Hide details',
   (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
   expect(screen.queryByLabelText('UPI payment snippet')).toBeNull();
@@ -290,6 +297,7 @@ test('/upi-quick-fill prompts to name opaque UPI IDs and carries Expense + forma
   );
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('UPI · Expense')).toBeTruthy();
   expect(
@@ -312,6 +320,7 @@ test('/upi-quick-fill allows 1-tap category and account override before filling 
   );
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
   await fireEvent.press(screen.getByText('Adjust'));
@@ -348,6 +357,7 @@ test('/upi-quick-fill supports 1-tap Save now with 3D saved seal and Paste anoth
   (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
 
@@ -373,6 +383,7 @@ test('/upi-quick-fill collapses details behind Adjust and toggles Hide details',
   (Clipboard.getStringAsync as jest.Mock).mockResolvedValue('Paid ₹180 to Chai Point via Google Pay');
 
   await renderRouter('app', { initialUrl: '/upi-quick-fill' });
+  await fireEvent.press(await screen.findByText('Paste clipboard'));
 
   expect(await screen.findByText('GPay · Expense')).toBeTruthy();
   expect(screen.queryByLabelText('UPI payment snippet')).toBeNull();

@@ -1,5 +1,6 @@
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Alert } from 'react-native';
+import { clearAutoCaptureState } from '../src/services/autoCapture';
 
 jest.mock('../src/services/env', () => ({ config: { success: true } }));
 jest.mock('../src/services/firebase', () => ({ firebase: () => ({ signIn: jest.fn() }) }));
@@ -175,8 +176,7 @@ test('quick entry keeps date, note and category when details close or the select
   await renderRouter('app', { initialUrl: '/quick-add' });
   expect(screen.queryByLabelText('Note')).toBeNull();
   await fireEvent.changeText(screen.getByLabelText('Amount (₹)'), '80');
-  expect(screen.queryByText('Snacks & Tea')).toBeNull();
-  await fireEvent.press(screen.getByText('Category'));
+  expect(screen.getByText('Snacks & Tea')).toBeTruthy();
   await fireEvent.press(screen.getByText('Snacks & Tea'));
   await fireEvent.press(screen.getByText('Expense'));
   await fireEvent.press(screen.getByLabelText('Date and note'));
@@ -212,4 +212,57 @@ test.each(['accounts', 'categories', 'budgets'])('%s opens without reading unrel
   for (const kind of ['ious', 'impulses', 'goals']) {
     expect(mockList).not.toHaveBeenCalledWith(kind);
   }
+});
+
+
+
+test('Auto-Capture shows the next review and reveals actions only when needed', async () => {
+  mockAccess = 'active';
+  clearAutoCaptureState('alice');
+  mockSave.mockClear();
+  await renderRouter('app', { initialUrl: '/auto-capture' });
+
+  expect(await screen.findByText('You’re caught up')).toBeTruthy();
+  expect(screen.queryByText('Review First')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Settings' }));
+  expect(screen.queryByText('Review First')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Capture mode · Smart Auto' }));
+  await fireEvent.press(screen.getByRole('radio', { name: /Review First/ }));
+  expect(screen.getByRole('button', { name: 'Capture mode · Review First' })).toBeTruthy();
+  await fireEvent.press(screen.getByText('Try a sample payment'));
+  await fireEvent.press(screen.getByText('Google Pay · Chai Point'));
+
+  expect(screen.getByText('1 payment to review')).toBeTruthy();
+  expect(screen.getByText('Chai Point')).toBeTruthy();
+  expect(mockSave).not.toHaveBeenCalled();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Settings' }));
+  await fireEvent.press(screen.getByText('Try a sample payment'));
+  await fireEvent.press(screen.getByText('Salary credit'));
+  expect(screen.getByText('2 payments to review')).toBeTruthy();
+  expect(screen.getByText('Chai Point')).toBeTruthy();
+  expect(screen.queryByText('Salary')).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'View review queue' }));
+  expect(screen.getByText('Salary')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to Auto-Capture' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Review payment' }));
+  expect(screen.getByRole('button', { name: 'Approve payment' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Dismiss alert' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'More actions' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Dismiss alert' }));
+  expect(screen.getByText('1 payment to review')).toBeTruthy();
+  expect(screen.getByText('Salary')).toBeTruthy();
+  expect(screen.queryByText('Chai Point')).toBeNull();
+  clearAutoCaptureState('alice');
+});
+
+test('Auto-Capture opens Recent activity directly from a confirmation notification', async () => {
+  mockAccess = 'active';
+  clearAutoCaptureState('alice');
+  await renderRouter('app', { initialUrl: '/auto-capture?activity=recent' });
+  expect(await screen.findByText('No captures yet.')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Recent activity' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to Auto-Capture' }));
+  expect(screen.getByRole('button', { name: 'Recent activity' })).toBeTruthy();
 });

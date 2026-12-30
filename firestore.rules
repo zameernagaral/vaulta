@@ -60,18 +60,21 @@ service cloud.firestore {
               || (d.status == 'bought' && d.goalId == null && d.resolvedAt is string && d.resolvedAt.size() <= 64));
         }
         function valid(d) {
-          return d.revision is string && d.revision.size() > 0 && d.revision.size() <= 128 && d.updatedAt is int &&
+          return d.revision is string && d.revision.size() > 0 && d.revision.size() <= 128 && d.updatedAt is int && d.updatedAt > 0 &&
             ((kind == 'profile'
               && d.keys().hasOnly(['currency','theme','biometricLock','dailyReminderTime','streakCount','lastLogDate','seededAt','schemaVersion','revision','updatedAt'])
-              && d.currency == 'INR' && d.schemaVersion == 1 && d.seededAt is int
+              && d.currency == 'INR' && d.schemaVersion == 1 && d.seededAt is int && d.seededAt > 0
               && d.theme in ['automatic','dark','light'] && d.biometricLock is bool
               && (d.dailyReminderTime == null || (d.dailyReminderTime is string && d.dailyReminderTime.size() <= 16))
+              && (d.lastLogDate == null || (d.lastLogDate is string && d.lastLogDate.size() <= 16))
               && d.streakCount is int && d.streakCount >= 0)
             || (kind == 'accounts'
               && d.keys().hasOnly(['name','type','openingBalance','balance','accentTheme','sortOrder','isArchived','isProtected','revision','updatedAt'])
               && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
               && d.type in ['bank','cash','wallet','emergency','investment']
-              && d.balance is int && d.openingBalance is int && d.isArchived is bool
+              && d.balance is int && d.balance >= -9007199254740991 && d.balance <= 9007199254740991
+              && d.openingBalance is int && d.openingBalance >= -9007199254740991 && d.openingBalance <= 9007199254740991
+              && d.isArchived is bool
               && d.accentTheme is string && d.accentTheme.size() <= 64
               && d.sortOrder is int && d.sortOrder >= 0
               && (!('isProtected' in d) || d.isProtected is bool))
@@ -79,22 +82,34 @@ service cloud.firestore {
               && d.keys().hasOnly(['name','kind','icon','color','usageCount','isSystem','redirect','revision','updatedAt'])
               && d.kind in ['income','expense']
               && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
+              && d.icon is string && d.icon.size() <= 64
+              && d.color is string && d.color.size() <= 64
+              && d.isSystem is bool
               && d.usageCount is int && d.usageCount >= 0
               && (!('redirect' in d) || (d.redirect is string && d.redirect.size() > 0 && d.redirect.size() <= 128)))
             || (kind == 'transactions' && validEntry(d))
             || (kind == 'budgets'
               && d.keys().hasOnly(['monthKey','categoryId','limitPaise','revision','updatedAt'])
+              && d.monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+              && d.categoryId is string && d.categoryId.size() > 0 && d.categoryId.size() <= 128
               && id == d.monthKey + '_' + d.categoryId && d.limitPaise is int && d.limitPaise > 0 && d.limitPaise <= 9007199254740991)
             || (kind == 'goals'
-              && d.keys().hasOnly(['title','targetPaise','savedPaise','targetDate','color','icon','revision','updatedAt'])
+              && d.keys().hasOnly(['title','targetPaise','savedPaise','targetDate','color','icon','linkedAccountId','revision','updatedAt'])
               && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
               && d.targetPaise is int && d.targetPaise > 0 && d.targetPaise <= 9007199254740991
-              && d.savedPaise is int && d.savedPaise >= 0 && d.savedPaise <= 9007199254740991)
+              && d.savedPaise is int && d.savedPaise >= 0 && d.savedPaise <= 9007199254740991
+              && (d.targetDate == null || (d.targetDate is string && d.targetDate.size() <= 16))
+              && d.color is string && d.color.size() <= 64
+              && d.icon is string && d.icon.size() <= 64
+              && (!('linkedAccountId' in d) || d.linkedAccountId == null || (d.linkedAccountId is string && d.linkedAccountId.size() > 0 && d.linkedAccountId.size() <= 128)))
             || (kind == 'recurring'
               && d.keys().hasOnly(['title','type','amountPaise','accountId','categoryId','dayOfMonth','lastPaidMonth','isActive','frequency','revision','updatedAt'])
               && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
               && d.type in ['income','expense']
               && d.amountPaise is int && d.amountPaise > 0 && d.amountPaise <= 9007199254740991
+              && d.accountId is string && d.accountId.size() > 0 && d.accountId.size() <= 128
+              && d.categoryId is string && d.categoryId.size() > 0 && d.categoryId.size() <= 128
+              && (d.lastPaidMonth == null || d.lastPaidMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'))
               && d.dayOfMonth is int && d.dayOfMonth >= 1 && d.dayOfMonth <= 31
               && d.isActive is bool
               && (!('frequency' in d) || d.frequency in ['monthly','quarterly','annual']))
@@ -106,7 +121,8 @@ service cloud.firestore {
         allow create, update: if owner() && known() && !exists(/databases/$(database)/documents/users/$(uid))
           && valid(request.resource.data);
         allow delete: if owner() && known() &&
-          (kind in ['accounts','budgets','goals','recurring'] || (recent() && exists(/databases/$(database)/documents/users/$(uid))));
+          ((kind in ['accounts','budgets','goals','recurring'] && !exists(/databases/$(database)/documents/users/$(uid)))
+            || (recent() && exists(/databases/$(database)/documents/users/$(uid))));
       }
     }
   }

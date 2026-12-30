@@ -32,6 +32,7 @@ import { type as typography, useColors } from '../src/theme/tokens';
 import { readClipboardText } from '../src/services/clipboard';
 import { useSession, useLedger } from '../src/services/navigation';
 import { createSplitExpense, equalSplit } from '../src/services/ious';
+import { dismissQueuedItem, getAutoCaptureState } from '../src/services/autoCapture';
 import { isCashbackAccount } from '../src/services/cashback';
 import { isShortcutEntryType } from '../src/services/shortcuts';
 import { summarizeCheckin } from '../src/services/checkin';
@@ -47,10 +48,12 @@ export default function QuickAdd() {
   const ledger = useLedger();
   const {
     id,
+    captureId,
     from,
+    to: toParam,
     split,
     snippet,
-    source,
+    source: sourceParam,
     type: typeParam,
     category: categoryParam,
     upiType,
@@ -60,7 +63,9 @@ export default function QuickAdd() {
     upiAccount,
   } = useLocalSearchParams<{
     id?: string;
+    captureId?: string;
     from?: string;
+    to?: string;
     split?: string;
     snippet?: string;
     source?: string;
@@ -75,13 +80,29 @@ export default function QuickAdd() {
   const session = useSession();
   const s = useMemo(() => entryView(ledger.cache), [ledger, session]);
   const ready = useMemo(() => ledger.cache.ready, [ledger, session]);
-  const old = useMemo(() => id ? s.records.find((r) => r.id === id)?.data : undefined, [id, s]);
+  const capture = captureId
+    ? getAutoCaptureState(ledger.cache.uid).queue.find((item) => item.id === captureId)?.parsed
+    : undefined;
+  const old = useMemo(
+    () =>
+      id
+        ? s.records.find((r) => r.id === id)?.data ??
+          ledger.cache.findTransaction(id)?.data
+        : undefined,
+    [id, ledger, s],
+  );
+  const entryPeriod = capture
+    ? localDate(new Date(capture.occurredAt)).slice(0, 7)
+    : old
+      ? old.monthKey
+      : s.period;
   const initialUpi = useMemo(
     () => (!old && snippet ? parseUpiSnippet(snippet, ledger.cache) : null),
     [old, snippet, ledger.cache],
   );
+  const initialEntry = old ?? capture;
   const [kind, setKind] = useState<Entry['type']>(
-    old?.type ??
+    old?.type ?? capture?.type ??
       (isShortcutEntryType(typeParam) ? typeParam : undefined) ??
       (upiType === 'income' || upiType === 'expense' ? upiType : initialUpi?.type) ??
       (from ? 'transfer' : 'expense'),
@@ -90,7 +111,7 @@ export default function QuickAdd() {
     upiAmount && /^\d{1,9}(?:\.\d{1,2})?$/.test(upiAmount.trim()) ? upiAmount.trim() : undefined;
   const safeUpiNote = upiNote ? upiNote.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 500) : '';
   const [amount, setAmount] = useState(
-    old ? String(old.amountPaise / 100) : (safeUpiAmount ?? (initialUpi ? String(initialUpi.amountPaise / 100) : '')),
+    initialEntry ? String(initialEntry.amountPaise / 100) : (safeUpiAmount ?? (initialUpi ? String(initialUpi.amountPaise / 100) : '')),
   );
   const [splitMode, setSplitMode] = useState(Boolean(split) && !old);
   const [myShare, setMyShare] = useState('');
@@ -99,6 +120,7 @@ export default function QuickAdd() {
   ]);
   const [account, setAccount] = useState(() =>
     old?.accountId ??
+      (capture ? capture.accountId ?? '' : undefined) ??
       (upiAccount && s.active.some((a) => a.id === upiAccount) ? upiAccount : undefined) ??
       initialUpi?.accountId ??
       from ??
@@ -106,25 +128,25 @@ export default function QuickAdd() {
       s.active[0]?.id ??
       '',
   );
-  const [to, setTo] = useState(old?.toAccountId ?? '');
+  const [to, setTo] = useState(old?.toAccountId ?? capture?.toAccountId ?? toParam ?? '');
   const [linkedExpenseId, setLinkedExpenseId] = useState(old?.linkedExpenseId ?? '');
   const [category, setCategory] = useState(() =>
     old?.categoryId
       ? s.resolve(old.categoryId)
-      : categoryParam
+      : capture ? capture.categoryId ?? '' : categoryParam
         ? s.resolve(categoryParam)
         : upiCategory
           ? s.resolve(upiCategory)
           : (initialUpi?.categoryId ?? ''),
   );
-  const [note, setNote] = useState(old?.note ?? (safeUpiNote || initialUpi?.note || ''));
+  const [note, setNote] = useState(old?.note ?? capture?.note ?? (safeUpiNote || initialUpi?.note || ''));
   const [clipSuggestion, setClipSuggestion] = useState<UpiSuggestion | null>(null);
-  const [showCheckinBanner, setShowCheckinBanner] = useState(source === 'checkin' && !old);
-  const [showShortcutBanner, setShowShortcutBanner] = useState(source === 'shortcut' && !old);
+  const [showCheckinBanner, setShowCheckinBanner] = useState(sourceParam === 'checkin' && !old);
+  const [showShortcutBanner, setShowShortcutBanner] = useState(sourceParam === 'shortcut' && !old);
   const [oneLine, setOneLine] = useState(false);
   const [draft, setDraft] = useState('');
   const [date, setDate] = useState(() =>
-    old ? localDate(new Date(old.occurredAt)) : s.current ? localDate() : s.period + '-01',
+    initialEntry ? localDate(new Date(initialEntry.occurredAt)) : s.current ? localDate() : s.period + '-01',
   );
   const [detailsOpen, setDetailsOpen] = useState(Boolean(old || note));
   const [picker, setPicker] = useState<'account' | 'category' | 'to' | null>(null);
@@ -152,24 +174,27 @@ export default function QuickAdd() {
   }, [old, typeParam]);
 
   useEffect(() => {
-    if (source === 'shortcut' && !old) {
+    if (sourceParam === 'shortcut' && !old) {
       setShowShortcutBanner(true);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-  }, [source, old]);
+  }, [sourceParam, old]);
 
-  useEffect(() => {
-    if (old || upiAmount || snippet) return;
-    let active = true;
+  function checkClipboardForUpi() {
     void readClipboardText().then((clip) => {
-      if (!active || !clip) return;
+      if (!clip) {
+        setError('Clipboard is empty.');
+        return;
+      }
       const parsed = parseUpiSnippet(clip, ledger.cache);
-      if (parsed) setClipSuggestion(parsed);
+      if (parsed) {
+        setClipSuggestion(parsed);
+        setError('');
+      } else {
+        setError('No UPI payment text found in clipboard.');
+      }
     });
-    return () => {
-      active = false;
-    };
-  }, [old, upiAmount, snippet, ledger.cache]);
+  }
   const smart = useMemo(() => {
     if (!parseDraft || !draft.trim()) return null;
     try {
@@ -185,14 +210,15 @@ export default function QuickAdd() {
       setError(msg);
       AccessibilityInfo.announceForAccessibility(msg);
     };
-    if (id && !old) return fail('Entry unavailable. Close and reopen Records.');
+    if (id && (!old || old.deletedAt)) return fail('Entry unavailable. Close and reopen Records.');
+    if (captureId && !capture) return fail('This alert is no longer in Needs Review.');
     const when = new Date(date + 'T12:00:00');
     if (
-      !date.startsWith(s.period + '-') ||
+      !date.startsWith(entryPeriod + '-') ||
       !Number.isFinite(when.getTime()) ||
       localDate(when) !== date
     )
-      return fail('Choose a valid date within ' + s.period + '.');
+      return fail('Choose a valid date within ' + entryPeriod + '.');
     if (oneLine && !smart)
       return fail('Use amount, category and account. Try 180 snacks upi lite.');
     const value = smart?.amountPaise ?? paise(amount);
@@ -205,8 +231,8 @@ export default function QuickAdd() {
       return fail(kind === 'transfer' ? 'Choose two different accounts.' : 'Choose a category.');
     }
     const occurredAt =
-      old && date === localDate(new Date(old.occurredAt))
-        ? old.occurredAt
+      initialEntry && date === localDate(new Date(initialEntry.occurredAt))
+        ? initialEntry.occurredAt
         : date === localDate()
           ? new Date().toISOString()
           : when.toISOString();
@@ -290,15 +316,22 @@ export default function QuickAdd() {
       categoryId: kind === 'transfer' ? null : cat,
       note: [smart?.note, note].filter(Boolean).join(' '),
       occurredAt,
-      monthKey: s.period,
+      monthKey: entryPeriod,
       deletedAt: null,
-      recurringId: old?.recurringId ?? null,
+      recurringId: old?.recurringId ?? (capture && kind === capture.type &&
+        source === capture.accountId && cat === capture.categoryId && value === capture.amountPaise
+        ? capture.recurringId ?? null : null),
       linkedExpenseId: kind === 'income' && linkedExpenseId ? linkedExpenseId : null,
     };
     busy.current = true;
-    const overBudget = crossesLimit(s, entry, old);
+    const overBudget = entryPeriod === s.period && crossesLimit(s, entry, old);
     try {
-      ledger.save('transactions', entry, id);
+      if (entryPeriod !== s.period) {
+        ledger.save('transactions', entry, id, { allowOtherMonth: true });
+      } else {
+        ledger.save('transactions', entry, id);
+      }
+      if (captureId) dismissQueuedItem(ledger.cache.uid, captureId);
     } catch {
       busy.current = false;
       return fail('Could not save. Check the accounts and try again.');
@@ -507,6 +540,16 @@ export default function QuickAdd() {
               />
             ) : (
               <>
+                {categoryItems.length > 0 && picker !== 'category' && (
+                  <View style={{ gap: 6 }}>
+                    <Choices
+                      wrap
+                      items={categoryItems.slice(0, 6)}
+                      value={category}
+                      onChange={(v) => change(() => setCategory(v))}
+                    />
+                  </View>
+                )}
                 <EntryPicker
                   label="Category"
                   value={category}
@@ -665,7 +708,10 @@ export default function QuickAdd() {
               />
             )}
             {!old && !clipSuggestion && (
-              <AppButton label="Paste UPI" onPress={() => router.push('/upi-quick-fill')} />
+              <>
+                <AppButton label="Check clipboard" onPress={checkClipboardForUpi} />
+                <AppButton label="Paste UPI" onPress={() => router.push('/upi-quick-fill')} />
+              </>
             )}
             {kind === 'expense' && !old && !splitMode && (
               <AppButton

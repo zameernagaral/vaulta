@@ -93,10 +93,26 @@ export default function Editor() {
   );
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [billEmblemOverride, setBillEmblemOverride] = useState<BillEmblemId | null>(null);
+  const [billFrequency, setBillFrequency] = useState<'monthly' | 'quarterly' | 'annual'>(
+    bill?.frequency ?? 'monthly',
+  );
+  const [billType, setBillType] = useState<'income' | 'expense'>(bill?.type ?? 'expense');
   const [billReminder, setBillReminder] = useState(false);
   const [billReminderTouched, setBillReminderTouched] = useState(false);
   const [previewPulse, setPreviewPulse] = useState(0);
   const [extra, setExtra] = useState('');
+  const [linkedAccount, setLinkedAccount] = useState<string>(goal?.linkedAccountId ?? '');
+  const sortedGoalAccounts = useMemo(() => {
+    return [...s.active].sort((x, y) => {
+      const score = (acc: typeof x) =>
+        acc.data.name.toLowerCase().includes('indian bank')
+          ? 0
+          : acc.data.type === 'emergency' || acc.data.type === 'investment'
+            ? 1
+            : 2;
+      return score(x) - score(y) || x.data.sortOrder - y.data.sortOrder;
+    });
+  }, [s.active]);
   const colors = useColors();
   const initialCatVisual = c
     ? resolveCategoryVisual(c)
@@ -225,13 +241,14 @@ export default function Editor() {
               ? null
               : {
                   title,
-                  type: 'expense',
+                  type: billType,
                   amountPaise: n,
                   accountId: account,
                   categoryId: category,
                   dayOfMonth: +day,
                   lastPaidMonth: bill?.lastPaidMonth ?? null,
                   isActive: true,
+                  frequency: billFrequency,
                 },
             id || undefined,
           );
@@ -259,7 +276,10 @@ export default function Editor() {
           }
           break;
         }
-        case 'goals':
+        case 'goals': {
+          const linkedBal = linkedAccount
+            ? s.accounts.find((acc) => acc.id === linkedAccount)?.data.balance
+            : undefined;
           ledger.save(
             'goals',
             remove
@@ -267,14 +287,19 @@ export default function Editor() {
               : {
                   title,
                   targetPaise: n,
-                  savedPaise: (goal?.savedPaise ?? 0) + (extra ? paise(extra) : 0),
+                  savedPaise:
+                    linkedBal !== undefined
+                      ? Math.max(0, linkedBal)
+                      : (goal?.savedPaise ?? 0) + (extra ? paise(extra) : 0),
                   targetDate: goal?.targetDate ?? null,
                   color: jarTheme,
                   icon: goal?.icon ?? 'savings',
+                  linkedAccountId: linkedAccount || null,
                 },
             id || undefined,
           );
           break;
+        }
         default:
           return fail('Unknown editor.');
       }
@@ -449,12 +474,29 @@ export default function Editor() {
       )}
       {kind === 'goals' && (
         <>
-          <AppInput
-            label="Add contribution (₹)"
-            value={extra}
-            keyboardType="decimal-pad"
-            onChangeText={(v) => update(() => setExtra(v))}
+          <Label small>Connect to bank account</Label>
+          <Choices
+            wrap
+            items={[
+              ['', 'Manual jar'],
+              ...sortedGoalAccounts.map((acc): [string, string] => [acc.id, acc.data.name]),
+            ]}
+            value={linkedAccount}
+            onChange={(v) => update(() => setLinkedAccount(v))}
           />
+          {linkedAccount ? (
+            <Label small tone="champagne">
+              Balance syncs automatically from{' '}
+              {s.accounts.find((acc) => acc.id === linkedAccount)?.data.name ?? 'account'}.
+            </Label>
+          ) : (
+            <AppInput
+              label="Add contribution (₹)"
+              value={extra}
+              keyboardType="decimal-pad"
+              onChangeText={(v) => update(() => setExtra(v))}
+            />
+          )}
           <Label small>Liquid theme</Label>
           <Choices
             wrap
@@ -518,8 +560,36 @@ export default function Editor() {
               <MinimalDueDayPicker day={parsedDay} onChangeDay={handleBillDayChange} />
             </MinimalFadeIn>
 
-            {/* 5. Progressive Disclosure Details (Account, Category, Reminder) */}
+            {/* Frequency & Type */}
             <MinimalFadeIn index={4}>
+              <View style={{ gap: 8 }}>
+                <Label small>Schedule</Label>
+                <Choices
+                  wrap
+                  items={[
+                    ['monthly', 'Monthly'],
+                    ['quarterly', 'Quarterly'],
+                    ['annual', 'Annual'],
+                  ]}
+                  value={billFrequency}
+                  onChange={(v) =>
+                    update(() => setBillFrequency(v as 'monthly' | 'quarterly' | 'annual'))
+                  }
+                />
+                <Choices
+                  wrap
+                  items={[
+                    ['expense', 'Expense bill'],
+                    ['income', 'Recurring income'],
+                  ]}
+                  value={billType}
+                  onChange={(v) => update(() => setBillType(v as 'income' | 'expense'))}
+                />
+              </View>
+            </MinimalFadeIn>
+
+            {/* 5. Progressive Disclosure Details (Account, Category, Reminder) */}
+            <MinimalFadeIn index={5}>
               <MinimalDetailsDrawer
                 accountName={selectedAccountObj?.data.name ?? ''}
                 categoryName={selectedCategoryObj?.data.name ?? ''}

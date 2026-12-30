@@ -58,11 +58,30 @@ test('previewJsonBackup validates schemaVersion and applyImportForActiveMonth de
 
   const save = jest.fn();
   const ledger = {
-    cache: { period: '2026-12', list: () => [] },
+    cache: {
+      period: '2026-12',
+      list: (kind: string) =>
+        kind === 'accounts'
+          ? [{ id: 'acc_1', revision: 'r1', data: { name: 'Bank', type: 'bank', openingBalance: 0, balance: 0, accentTheme: 'a', sortOrder: 0, isArchived: false } }]
+          : kind === 'categories'
+            ? [{ id: 'cat_1', revision: 'r1', data: { name: 'Food', kind: 'expense', icon: 'u', color: '#fff', usageCount: 0, isSystem: true } }]
+            : [],
+      findTransaction: () => undefined,
+    },
     save,
   } as unknown as Pick<Ledger, 'cache' | 'save'>;
 
   const first = applyImportForActiveMonth(ledger, preview);
   expect(first).toEqual({ imported: 1, skipped: 0 });
   expect(save).toHaveBeenCalledTimes(1);
+
+  const missingRefLedger = {
+    cache: { period: '2026-12', list: () => [], findTransaction: () => undefined },
+    save: jest.fn(),
+  } as unknown as Pick<Ledger, 'cache' | 'save'>;
+  expect(applyImportForActiveMonth(missingRefLedger, preview)).toEqual({
+    imported: 0,
+    skipped: 1,
+  });
+  expect(missingRefLedger.save).not.toHaveBeenCalled();
 });

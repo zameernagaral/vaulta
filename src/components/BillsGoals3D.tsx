@@ -930,6 +930,7 @@ export const MinimalGoalRow = memo(function MinimalGoalRow({
             </View>
             <Text style={[type.hint, { color: c.secondary }]} numberOfLines={1}>
               {money(jar.savedPaise)} / {money(jar.targetPaise)} · {jar.percent}%
+              {jar.linkedAccountName ? ` · ${jar.linkedAccountName}` : ''}
             </Text>
           </View>
         </Pressable>

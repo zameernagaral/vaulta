@@ -53,11 +53,36 @@ export function buildMultiMonthTrends(
   const currentCat = new Map<string, number>();
   const priorCat = new Map<string, number>();
 
-  for (const { data: t } of transactions) {
-    if (t.deletedAt || !periodSet.has(t.monthKey)) continue;
+  const activeTxs = transactions.filter(({ data: t }) => !t.deletedAt && periodSet.has(t.monthKey));
+  const expenseById = new Map<string, Entry>();
+  for (const row of activeTxs) {
+    if (row.data.type === 'expense') expenseById.set(row.id, row.data);
+  }
+  const cashbackUsedByExpense = new Map<string, number>();
+
+  for (const { data: t } of activeTxs) {
     const bucket = totals.get(t.monthKey)!;
-    if (t.type === 'income') bucket.inc += t.amountPaise;
-    else if (t.type === 'expense') {
+    if (t.type === 'income') {
+      if (t.linkedExpenseId && expenseById.has(t.linkedExpenseId)) {
+        const exp = expenseById.get(t.linkedExpenseId)!;
+        const already = cashbackUsedByExpense.get(t.linkedExpenseId) ?? 0;
+        const applied = Math.min(t.amountPaise, Math.max(0, exp.amountPaise - already));
+        cashbackUsedByExpense.set(t.linkedExpenseId, already + applied);
+        const excess = t.amountPaise - applied;
+        if (excess > 0) bucket.inc += excess;
+        const expBucket = totals.get(exp.monthKey);
+        if (expBucket && applied > 0) {
+          expBucket.exp = Math.max(0, expBucket.exp - applied);
+          if (exp.categoryId) {
+            const cid = resolveCategory(exp.categoryId);
+            const targetMap = exp.monthKey === endPeriod ? currentCat : priorCat;
+            targetMap.set(cid, Math.max(0, (targetMap.get(cid) ?? 0) - applied));
+          }
+        }
+      } else {
+        bucket.inc += t.amountPaise;
+      }
+    } else if (t.type === 'expense') {
       bucket.exp += t.amountPaise;
       if (t.categoryId) {
         const cid = resolveCategory(t.categoryId);

@@ -1,5 +1,5 @@
 import { Alert, Linking } from 'react-native';
-import { scheduleImpulseReminder, setReminder, reminderHelp } from '../src/services/reminders';
+import { autoCaptureAlertsEnabled, notifyAutoCaptured, scheduleImpulseReminder, setReminder, reminderHelp } from '../src/services/reminders';
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 5, NONE: 2 },
@@ -59,4 +59,28 @@ test('blocked channel prevents scheduling but never prevents stopping a reminder
   await setReminder('a', 'rent', 4, false);
   expect(api.getPermissionsAsync).not.toHaveBeenCalled();
   expect(api.cancelScheduledNotificationAsync).toHaveBeenCalledWith('vaulta-bills-a-rent');
+});
+
+
+test('auto-capture confirmation uses its Android channel and preserves paise', async () => {
+  api.requestPermissionsAsync.mockResolvedValue({ granted: true });
+  expect(await autoCaptureAlertsEnabled(true)).toBe(true);
+  expect(api.setNotificationChannelAsync.mock.invocationCallOrder[0])
+    .toBeLessThan(api.requestPermissionsAsync.mock.invocationCallOrder[0]);
+  api.getPermissionsAsync.mockResolvedValue({ granted: true });
+  await notifyAutoCaptured('alice', 'tx', 'expense', 335226, 'Amazon Pay on Delivery', 'Shopping', 'SMS');
+  expect(api.scheduleNotificationAsync).toHaveBeenCalledWith({
+    trigger: { channelId: 'vaulta-auto-capture' },
+    content: {
+      title: 'Auto-added ₹3,352.26 · Amazon Pay on Delivery',
+      body: 'Shopping · SMS · Tap to edit or undo',
+      data: { screen: 'auto-capture', uid: 'alice', txId: 'tx' },
+    },
+  });
+});
+
+test('auto-capture does not prompt from background delivery', async () => {
+  await notifyAutoCaptured('alice', 'tx', 'transfer', 60000, 'ICCL - Mutual Funds', null, 'SMS');
+  expect(api.requestPermissionsAsync).not.toHaveBeenCalled();
+  expect(api.scheduleNotificationAsync).not.toHaveBeenCalled();
 });

@@ -32,9 +32,16 @@ export default function Privacy() {
             preferences under your account. Your session stays in Android secure storage.
           </PolicyText>
           <PolicyText>
-            An offline copy of your ledger lives on this phone and stays after you sign out. Quick
-            Entry and UPI Quick-Fill read clipboard text on this phone to suggest a payment. Saved
-            entries sync to your cloud ledger.
+            An offline copy of your ledger lives on this phone and is cleared when you sign out
+            (unless unsynced offline changes are waiting). Quick Entry and UPI Quick-Fill only read
+            your clipboard when you tap a paste or check button. Saved entries sync to your cloud
+            ledger.
+          </PolicyText>
+          <PolicyText>
+            Optional Auto-Capture uses Android Notification Access (only after you grant permission
+            and turn it on) to read payment notifications from trusted UPI and bank SMS apps on
+            your device. Captured text is parsed locally and can be cleared anytime from
+            Auto-Capture or by signing out.
           </PolicyText>
           {sentry ? (
             <PolicyText>
@@ -45,14 +52,14 @@ export default function Privacy() {
         </PolicyRow>
         <PolicyRow
           title="What we never do"
-          summary="No ads, SMS or fingerprint access"
+          summary="No ads, raw SMS reads or fingerprint access"
           open={open === 'never'}
           onToggle={() => toggle('never')}
         >
           <PolicyText>
-            Vaulta does not read SMS or use ads or tracking tools. Android handles device
-            verification, so Vaulta never receives your fingerprint. Card tilt uses motion readings
-            on this device only.
+            Vaulta does not request Android SMS inbox permissions or use ads or tracking tools.
+            Android handles device verification, so Vaulta never receives your fingerprint. Card
+            tilt uses motion readings on this device only.
           </PolicyText>
         </PolicyRow>
         <PolicyRow

@@ -55,6 +55,7 @@ function SessionRoutes() {
   const pathname = usePathname();
   const response = Notifications.useLastNotificationResponse();
   const incomingUrl = Linking.useURL();
+  const captureReady = session?.ledger?.cache.ready ?? false;
   const handledUrl = useRef<string | null>(null);
   useEffect(() => {
     const data = response?.notification?.request?.content?.data;
@@ -67,7 +68,10 @@ function SessionRoutes() {
           : data?.screen === 'money-wrapped'
             ? '/money-wrapped'
             : data?.screen === 'auto-capture'
-              ? '/auto-capture'
+              ? {
+                  pathname: '/auto-capture' as const,
+                  params: { activity: 'recent', txId: typeof data.txId === 'string' ? data.txId : '' },
+                }
               : data?.screen === 'quick-add'
                 ? { pathname: '/quick-add' as const, params: { source: 'checkin' } }
                 : null;
@@ -95,10 +99,10 @@ function SessionRoutes() {
     router.push({ pathname: '/upi-quick-fill', params: { text: snippet } });
   }, [navReady, incomingUrl, pathname, session?.access]);
   useEffect(() => {
-    if (session?.access !== 'active' || !session.ledger) return;
+    if (session?.access !== 'active' || !session.ledger || !captureReady) return;
     const ledger = session.ledger;
     const handleEvents = (events: Parameters<typeof processIncomingNotifications>[1]) => {
-      if (!events.length || ledger.stopped || ledger.deleting) return;
+      if (!events.length || !ledger.cache.ready || ledger.stopped || ledger.deleting) return;
       processIncomingNotifications(ledger, events, (rec) => {
         void notifyAutoCaptured(
           ledger.cache.uid,
@@ -112,7 +116,9 @@ function SessionRoutes() {
       });
     };
     const drain = () => {
-      void drainNativeEvents().then(handleEvents);
+      if (ledger.cache.ready && !ledger.stopped && !ledger.deleting) {
+        void drainNativeEvents().then(handleEvents);
+      }
     };
     drain();
     const stopLive = subscribeNativeAutoCapture((event) => {
@@ -125,7 +131,7 @@ function SessionRoutes() {
       stopLive();
       appSub.remove();
     };
-  }, [session?.access, session?.ledger]);
+  }, [session?.access, session?.ledger, captureReady]);
   if (!session)
     return (
       <ScreenShell>

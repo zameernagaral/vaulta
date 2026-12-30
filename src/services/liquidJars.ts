@@ -135,6 +135,8 @@ export type LiquidJarItem = {
   daysRemaining: number | null;
   dailyPacePaise: number | null;
   quickTopUpPaise: number[];
+  linkedAccountId: string | null;
+  linkedAccountName: string | null;
 };
 
 export type LiquidJarsSummary = {
@@ -221,7 +223,7 @@ export function computeQuickTopUps(remainingPaise: number): number[] {
       choices.push(remainingPaise);
     }
   }
-  return choices.slice(0, 3);
+  return choices.sort((a, b) => a - b).slice(0, 3);
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -230,8 +232,12 @@ export function buildLiquidJarItem(
   id: string,
   goal: Data<'goals'>,
   today = localDate(),
+  accounts: readonly { id: string; data: Data<'accounts'> }[] = [],
 ): LiquidJarItem {
-  const savedPaise = Math.max(0, goal.savedPaise);
+  const linkedAccount = goal.linkedAccountId
+    ? accounts.find((a) => a.id === goal.linkedAccountId)
+    : undefined;
+  const savedPaise = Math.max(0, linkedAccount ? linkedAccount.data.balance : goal.savedPaise);
   const targetPaise = Math.max(1, goal.targetPaise);
   const rawRatio = savedPaise / targetPaise;
   const fillRatio = Math.max(0, Math.min(1, rawRatio));
@@ -261,10 +267,10 @@ export function buildLiquidJarItem(
     const diffMs = Date.parse(goal.targetDate) - Date.parse(today);
     if (Number.isFinite(diffMs)) {
       const days = Math.ceil(diffMs / MS_PER_DAY);
-      if (days > 0) {
+      if (days >= 0) {
         daysRemaining = days;
         if (remainingPaise > 0) {
-          dailyPacePaise = Math.ceil(remainingPaise / days);
+          dailyPacePaise = days > 0 ? Math.ceil(remainingPaise / days) : remainingPaise;
         }
       }
     }
@@ -287,15 +293,18 @@ export function buildLiquidJarItem(
     daysRemaining,
     dailyPacePaise,
     quickTopUpPaise: computeQuickTopUps(remainingPaise),
+    linkedAccountId: linkedAccount ? linkedAccount.id : null,
+    linkedAccountName: linkedAccount ? linkedAccount.data.name : null,
   };
 }
 
 export function summarizeLiquidJars(
   goals: readonly { id: string; data: Data<'goals'> }[],
   today = localDate(),
+  accounts: readonly { id: string; data: Data<'accounts'> }[] = [],
 ): LiquidJarsSummary {
   const jars = goals
-    .map(({ id, data }) => buildLiquidJarItem(id, data, today))
+    .map(({ id, data }) => buildLiquidJarItem(id, data, today, accounts))
     .sort((a, b) => {
       const aFunded = a.status === 'funded';
       const bFunded = b.status === 'funded';

@@ -171,14 +171,14 @@ export async function commit(db: Firestore, uid: string, change: Change) {
           throw Error('Invalid category');
         writes.push(() =>
           tx.update(r, {
-            usageCount: models.categories.shape.usageCount.parse(c.usageCount + amount),
+            usageCount: models.categories.shape.usageCount.parse(Math.max(0, c.usageCount + amount)),
             ...stamp,
           }),
         );
       }
       if (next.recurringId) {
         const prevTx = before ? models.transactions.parse(old) : null;
-        const activating = (!prevTx || !!prevTx.deletedAt) && !next.deletedAt;
+        const activating = (!prevTx?.recurringId || !!prevTx.deletedAt) && !next.deletedAt;
         const deactivating = !!prevTx && !prevTx.deletedAt && !!next.deletedAt;
         if (activating || deactivating) {
           const bill = doc(root, 'recurring', next.recurringId);
