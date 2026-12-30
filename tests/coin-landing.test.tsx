@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { CoinLanding } from '../src/components/CoinLanding';
 
 const mockNavigation = { isFocused: jest.fn(() => true) };
@@ -43,32 +43,32 @@ test('contact springs the check once and sync does not restart the close timer',
   await render(<CoinLanding amount="₹180" offline overBudget={false} />);
   expect(screen.getByText('₹180')).toBeTruthy();
   expect(screen.getByText('Saved offline')).toBeTruthy();
-  jest.advanceTimersByTime(519);
+  await act(() => jest.advanceTimersByTime(519));
   expect(mockPulse).not.toHaveBeenCalled();
   expect(mockSpring).not.toHaveBeenCalled();
-  jest.advanceTimersByTime(1);
+  await act(() => jest.advanceTimersByTime(1));
   expect(mockSpring).toHaveBeenCalledTimes(1);
   expect(mockPulse).toHaveBeenCalledTimes(1);
   await screen.rerender(<CoinLanding amount="₹180" offline={false} overBudget={false} />);
-  jest.advanceTimersByTime(899);
+  await act(() => jest.advanceTimersByTime(899));
   expect(mockBack).not.toHaveBeenCalled();
-  jest.advanceTimersByTime(1);
+  await act(() => jest.advanceTimersByTime(1));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(mockPulse).toHaveBeenCalledTimes(1);
 });
 
 test('crossing the budget gives two taps 90ms apart', async () => {
   await render(<CoinLanding amount="₹180" offline overBudget />);
-  jest.advanceTimersByTime(609);
+  await act(() => jest.advanceTimersByTime(609));
   expect(mockPulse).toHaveBeenCalledTimes(1);
-  jest.advanceTimersByTime(1);
+  await act(() => jest.advanceTimersByTime(1));
   expect(mockPulse).toHaveBeenCalledTimes(2);
 });
 
 test('reduced motion shows static confirmation and leaving cancels pending feedback', async () => {
   mockReduced = true;
   await render(<CoinLanding amount="₹180" offline={false} overBudget />);
-  jest.advanceTimersByTime(0);
+  await act(() => jest.advanceTimersByTime(0));
   expect(screen.getByText('Saved')).toBeTruthy();
   expect(mockPulse).toHaveBeenCalledTimes(1);
   await screen.unmount();

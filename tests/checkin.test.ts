@@ -67,7 +67,8 @@ function database() {
   } as unknown as SQLiteDatabase;
 }
 
-const period = localDate().slice(0, 7);
+const beforeTen = new Date(2026, 11, 19, 20, 15, 0);
+const period = localDate(beforeTen).slice(0, 7);
 const rows = seeds(1).map((r) => ({ ...r, date: '', previous: null, revision: 'seed' }));
 let db: SQLiteDatabase;
 let cache: Cache;
@@ -94,6 +95,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   db.closeSync();
   jest.restoreAllMocks();
 });
@@ -120,7 +122,7 @@ test('parseCheckinTime and formatCheckinTime validate HH:MM strings', () => {
 });
 
 test('summarizeCheckin computes today totals, deleted filter, streak, and next fire label', () => {
-  const beforeTen = new Date(2026, 11, 19, 20, 15, 0);
+  jest.useFakeTimers({ now: beforeTen });
   const afterTen = new Date(2026, 11, 19, 22, 30, 0);
   const todayStr = localDate(beforeTen);
 
